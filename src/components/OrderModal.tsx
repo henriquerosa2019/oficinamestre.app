@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import '../App.css';
 import {
   ServiceOrder,
   Client,
@@ -1253,7 +1254,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-0 sm:p-4">
-        <main className="os-shell w-full max-w-6xl h-[100dvh] sm:h-[94vh] max-h-[100dvh] sm:max-h-[94vh] flex flex-col rounded-none sm:rounded-2xl overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+        <main className="os-shell ux-reference w-full max-w-6xl h-[100dvh] sm:h-[94vh] max-h-[100dvh] sm:max-h-[94vh] flex flex-col rounded-none sm:rounded-2xl overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-200">
           {/* TOPBAR ESTILO V0 AUTOMOTIVO */}
           <header className="topbar">
             <div className="brand-mark">
@@ -1329,125 +1330,125 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                   <span>Etapa 1 de 3</span>
                 </div>
                 <p className="subcopy">Confira os dados recebidos e registre o diagnóstico inicial do veículo.</p>
-                <div className="form-grid">
-                  <label>
-                    Placa
-                    <input
-                      value={plateInput}
-                      onChange={(e) => handlePlateChange(e.target.value.toUpperCase())}
-                      placeholder="ABC1D23"
-                      maxLength={8}
-                    />
-                  </label>
-                  <label>
-                    Veículo
-                    <input
-                      value={quickModel}
-                      onChange={(e) => setQuickModel(e.target.value)}
-                      placeholder="Gol 1.6 prata"
-                    />
-                  </label>
-                  <label>
-                    Cliente
-                    <input
-                      value={quickClientName}
-                      onChange={(e) => setQuickClientName(e.target.value)}
-                      placeholder="Mariana Costa"
-                    />
-                  </label>
-                  <label>
-                    WhatsApp
-                    <input
-                      value={quickClientPhone}
-                      onChange={(e) => setQuickClientPhone(formatPhone(e.target.value))}
-                      placeholder="(11) 99999-9999"
-                      type="tel"
-                    />
-                  </label>
-                  <label className="wide">
-                    Queixa relatada
-                    <textarea
-                      value={complaintDescription}
-                      onChange={(e) => setComplaintDescription(e.target.value)}
-                      placeholder="Revisão, barulho na suspensão"
-                      rows={3}
-                    />
-                  </label>
-
-                  {/* SINTOMAS RECORRENTES (1 CLIQUE) - LOGO ABAIXO DA QUEIXA */}
-                  <div className="wide -mt-1 pb-1">
-                    <label className="text-xs font-semibold text-[#8a9bb5] flex items-center gap-1.5 mb-2">
-                      <Sparkles className="w-3.5 h-3.5 text-[#ffab00]" />
-                      Sintomas Recorrentes (1 Clique):
+                <div className="intake-form">
+                  <section className="intake-group intake-vehicle-group">
+                    <div className="intake-heading"><span>1</span><h3>Placa</h3></div>
+                    <label className="plate-field">
+                      <span className="sr-only">Placa do veículo</span>
+                      <input
+                        className="plate-input"
+                        value={plateInput}
+                        onChange={(e) => handlePlateChange(e.target.value.toUpperCase())}
+                        placeholder="ABC1D23"
+                        maxLength={8}
+                      />
                     </label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {QUICK_SYMPTOM_OPTIONS.map((symptom) => {
-                        const isSelected = complaintDescription.toLowerCase().includes(symptom.toLowerCase());
-                        return (
-                          <button
-                            key={symptom}
-                            type="button"
-                            onClick={() => toggleSymptomTag(symptom)}
-                            className={`text-xs px-2.5 py-1 rounded-lg border transition-all ${
-                              isSelected
-                                ? 'bg-[#ffab00]/20 text-[#ffab00] border-[#ffab00]'
-                                : 'bg-[#19263b] text-[#8a9bb5] border-[#1e2b43] hover:text-[#edf2fb] hover:border-[#32415a]'
-                            }`}
-                          >
-                            {isSelected ? '✓ ' : '+ '}
-                            {symptom}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* QUILOMETRAGEM E NÍVEL DE COMBUSTÍVEL */}
-                  <label>
-                    Quilometragem
-                    <input
-                      inputMode="numeric"
-                      value={mileage ? String(mileage) : ''}
-                      onChange={(e) => setMileage(Number(e.target.value.replace(/\D/g, '')))}
-                      placeholder="Ex.: 68.500 km"
-                    />
-                  </label>
-                  <div>
-                    <label className="block text-[#bac8d9] font-[650] text-[11px] mb-[7px]">
-                      Nível de combustível
+                    <label className="intake-field">
+                      <span className="sr-only">Modelo do veículo</span>
+                      <input
+                        value={quickModel}
+                        onChange={(e) => setQuickModel(e.target.value)}
+                        placeholder="Modelo (ex: Gol 1.6 prata)"
+                      />
                     </label>
-                    <div className="grid grid-cols-5 gap-1.5 h-[42px]">
-                      {[
-                        { label: 'Reserva', value: 10 },
-                        { label: '1/4', value: 25 },
-                        { label: '1/2', value: 50 },
-                        { label: '3/4', value: 75 },
-                        { label: 'Cheio', value: 100 },
-                      ].map((opt) => {
-                        const isSelected =
-                          opt.label === 'Reserva' ? fuelLevel <= 15 :
-                          opt.label === '1/4' ? fuelLevel > 15 && fuelLevel <= 35 :
-                          opt.label === '1/2' ? fuelLevel > 35 && fuelLevel <= 65 :
-                          opt.label === '3/4' ? fuelLevel > 65 && fuelLevel <= 85 :
-                          fuelLevel > 85;
-                        return (
-                          <button
-                            key={opt.label}
-                            type="button"
-                            onClick={() => setFuelLevel(opt.value)}
-                            className={`h-full rounded-lg text-xs font-bold transition-all flex items-center justify-center cursor-pointer ${
-                              isSelected
-                                ? 'bg-[#ffab00] text-slate-950 font-black shadow-md ring-1 ring-[#ffab00]'
-                                : 'bg-[#19263b] text-[#8a9bb5] border border-[#32415a] hover:text-[#edf2fb] hover:border-[#4d6387]'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  </section>
 
+                  <section className="intake-group intake-client-group">
+                    <div className="intake-heading"><span>2</span><h3>Cliente</h3></div>
+                    <label className="intake-field">
+                      <span className="sr-only">Nome do cliente</span>
+                      <input
+                        value={quickClientName}
+                        onChange={(e) => setQuickClientName(e.target.value)}
+                        placeholder="Nome do cliente"
+                      />
+                    </label>
+                    <label className="intake-field">
+                      <span className="sr-only">WhatsApp do cliente</span>
+                      <input
+                        value={quickClientPhone}
+                        onChange={(e) => setQuickClientPhone(formatPhone(e.target.value))}
+                        placeholder="WhatsApp (opcional)"
+                        type="tel"
+                      />
+                    </label>
+                  </section>
+
+                  <section className="intake-group intake-complaint-group">
+                    <div className="intake-heading"><span>3</span><h3>O que o cliente relatou?</h3></div>
+                    <label className="intake-field complaint-field">
+                      <span className="sr-only">Detalhes da queixa (opcional)</span>
+                      <textarea
+                        value={complaintDescription}
+                        onChange={(e) => setComplaintDescription(e.target.value)}
+                        placeholder="Detalhes (opcional)"
+                        rows={3}
+                      />
+                    </label>
+
+                    <div className="symptom-list">
+                      <span className="sr-only">Sintomas recorrentes (1 clique)</span>
+                      <div className="symptom-options">
+                        {QUICK_SYMPTOM_OPTIONS.map((symptom) => {
+                          const isSelected = complaintDescription.toLowerCase().includes(symptom.toLowerCase());
+                          return (
+                            <button
+                              key={symptom}
+                              type="button"
+                              onClick={() => toggleSymptomTag(symptom)}
+                              aria-pressed={isSelected}
+                              className={`symptom-chip ${isSelected ? 'selected' : ''}`}
+                            >
+                              {isSelected ? '✓ ' : ''}{symptom}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </section>
+
+                  <section className="intake-group intake-arrival-group">
+                    <div className="intake-heading"><span>4</span><h3>Chegada do veículo</h3><small>opcional</small></div>
+                    <label className="intake-field">
+                      <span className="sr-only">Quilometragem no painel (opcional)</span>
+                      <input
+                        inputMode="numeric"
+                        value={mileage ? String(mileage) : ''}
+                        onChange={(e) => setMileage(Number(e.target.value.replace(/\D/g, '')))}
+                        placeholder="KM no painel"
+                      />
+                    </label>
+                    <div className="fuel-control">
+                      <label>Nível de combustível</label>
+                      <div className="fuel-options">
+                        {[
+                          { label: 'Reserva', value: 10 },
+                          { label: '1/4', value: 25 },
+                          { label: '1/2', value: 50 },
+                          { label: '3/4', value: 75 },
+                          { label: 'Cheio', value: 100 },
+                        ].map((opt) => {
+                          const isSelected =
+                            opt.label === 'Reserva' ? fuelLevel <= 15 :
+                            opt.label === '1/4' ? fuelLevel > 15 && fuelLevel <= 35 :
+                            opt.label === '1/2' ? fuelLevel > 35 && fuelLevel <= 65 :
+                            opt.label === '3/4' ? fuelLevel > 65 && fuelLevel <= 85 :
+                            fuelLevel > 85;
+                          return (
+                            <button
+                              key={opt.label}
+                              type="button"
+                              onClick={() => setFuelLevel(opt.value)}
+                              aria-pressed={isSelected}
+                              className={`fuel-option ${isSelected ? 'selected' : ''}`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </section>
                 </div>
 
                 {/* DIAGNÓSTICO TÉCNICO DO MECÂNICO */}
@@ -2004,7 +2005,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
           </section>
 
           {/* RODAPÉ DE AÇÃO COM BOTÕES CONFORME ETAPA */}
-          <footer className={`bottom-bar ${activeTab === 'fechamento' ? 'proposal-footer' : ''}`}>
+          <footer className={`bottom-bar step-${activeTab} ${activeTab === 'fechamento' ? 'proposal-footer' : ''}`}>
             <div className="footer-left">
               <button
                 type="button"
@@ -2024,7 +2025,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                   className="save-os-button"
                   onClick={handleSave}
                 >
-                  <Check size={16} /> Salvar Ordem de Serviço
+                  <Check size={16} /> <span className="desktop-save-label">Salvar Ordem de Serviço</span><span className="mobile-save-label">Salvar OS</span>
                 </button>
               )}
             </div>
@@ -2047,7 +2048,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                       else if (activeTab === 'itens') setActiveTab('fechamento');
                     }}
                   >
-                    Continuar <ChevronRight className="arrow-next" size={16} />
+                    {activeTab === 'diagnostico' ? <><span className="desktop-continue-label">Continuar</span><span className="mobile-plate-label">Informe a placa</span></> : 'Continuar'} <ChevronRight className="arrow-next" size={16} />
                   </button>
                 </>
               ) : (
@@ -2061,7 +2062,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                   </button>
                   <button
                     type="button"
-                    className="primary-button"
+                    className="primary-button budget-send-button"
                     onClick={handleShareBudget}
                   >
                     <Send size={16} /> Enviar Orçamento

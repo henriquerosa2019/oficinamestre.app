@@ -51,7 +51,7 @@ export const CarDamageCanvas: React.FC<CarDamageCanvasProps> = ({ damagePoints, 
   };
 
   return (
-    <div className="bg-[#0a1122] border border-[#202e46] rounded-xl p-4 shadow-sm">
+    <div className="damage-checklist bg-[#0a1122] border border-[#202e46] rounded-xl p-4 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <div>
           <h4 className="text-sm font-bold text-[#edf2fb] flex items-center gap-2">

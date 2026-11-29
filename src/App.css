@@ -1,2 +1,344 @@
-/* Estilos utilitários específicos complementares */
+/* Padrão visual da OS baseado nas referências mobile do Oficina Mestre. */
+.ux-reference {
+  --ux-paper: #f6f5f1;
+  --ux-surface: #ffffff;
+  --ux-ink: #17191d;
+  --ux-muted: #687d91;
+  --ux-border: #dfe6ec;
+  --ux-accent: #f45b0b;
+  --ux-primary: #edf2fa;
+  --ux-primary-ink: #61788f;
+  background: var(--ux-paper) !important;
+  color: var(--ux-ink) !important;
+  border: 0 !important;
+  box-shadow: 0 18px 55px #11182726 !important;
+}
 
+.ux-reference .topbar {
+  flex-shrink: 0;
+  background: #181b1f;
+  border-bottom: 1px solid #30343a;
+}
+
+.ux-reference .brand > span { color: var(--ux-accent); }
+.ux-reference .brand h1 { color: #f7f7f8; }
+.ux-reference .brand > div b { display: none; }
+.ux-reference .brand small { color: #aeb5bd; }
+.ux-reference .vehicle-summary { background: #202329; border-color: #343941; }
+.ux-reference .status { color: #aeb5bd; }
+.ux-reference .status select { color: #fff; background: #24282d; border-color: #41464d; }
+.ux-reference .icon-button { color: #d2d6db; }
+
+.ux-reference .step-nav {
+  background: #181b1f;
+  border-bottom-color: #30343a;
+}
+.ux-reference .step-tab { color: #c3c9cf; }
+.ux-reference .step-tab svg { color: #f98a50; }
+.ux-reference .step-tab.active { color: #ff7b35; background: #22262b; border-bottom-color: var(--ux-accent); }
+.ux-reference .step-tab.done { color: #f0f2f4; }
+.ux-reference .step-tab b { color: #fff; background: #333941; }
+
+.ux-reference .content-area {
+  min-height: 0;
+  background: var(--ux-paper);
+  color: var(--ux-ink);
+  overscroll-behavior: contain;
+}
+.ux-reference .panel {
+  color: var(--ux-ink);
+  background: transparent;
+  border-color: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+.ux-reference .entry-panel,
+.ux-reference .proposal-panel {
+  width: min(100%, 900px);
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 22px 4px;
+}
+.ux-reference .panel-heading h2,
+.ux-reference .panel-heading > span,
+.ux-reference .subcopy { color: var(--ux-ink); }
+.ux-reference .panel-heading svg { color: var(--ux-accent); }
+.ux-reference .subcopy { color: var(--ux-muted); }
+
+.ux-reference .intake-form {
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+}
+.ux-reference .intake-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ux-reference .intake-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 2px;
+}
+.ux-reference .intake-heading > span {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--ux-accent);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 800;
+}
+.ux-reference .intake-heading h3 {
+  margin: 0;
+  color: var(--ux-ink);
+  font-family: 'Arial Narrow', 'Roboto Condensed', system-ui, sans-serif;
+  font-size: 21px;
+  font-stretch: condensed;
+  font-weight: 850;
+  letter-spacing: -.035em;
+}
+.ux-reference .intake-heading small {
+  color: var(--ux-muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+.ux-reference .plate-field,
+.ux-reference .intake-field { display: block; width: 100%; }
+.ux-reference .plate-field input,
+.ux-reference .intake-field input,
+.ux-reference .intake-field textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 62px;
+  padding: 15px 18px;
+  border: 2px solid var(--ux-border);
+  border-radius: 16px;
+  outline: none;
+  background: var(--ux-surface);
+  color: var(--ux-ink);
+  font-size: 18px;
+  font-weight: 450;
+  box-shadow: 0 1px 2px #15202b08;
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+.ux-reference .plate-field input::placeholder,
+.ux-reference .intake-field input::placeholder,
+.ux-reference .intake-field textarea::placeholder { color: #8a8c8f; opacity: 1; }
+.ux-reference .plate-field input:focus,
+.ux-reference .intake-field input:focus,
+.ux-reference .intake-field textarea:focus { border-color: var(--ux-accent); box-shadow: 0 0 0 3px #f45b0b20; }
+.ux-reference .plate-field .plate-input {
+  min-height: 102px;
+  border: 3px solid var(--ux-accent);
+  border-radius: 18px;
+  text-align: center;
+  font-size: clamp(32px, 8vw, 48px);
+  font-weight: 850;
+  letter-spacing: .17em;
+  text-transform: uppercase;
+}
+.ux-reference .plate-field .plate-input::placeholder { color: #929497; }
+.ux-reference .intake-field textarea { min-height: 116px; resize: vertical; }
+.ux-reference .symptom-list { order: 1; }
+.ux-reference .complaint-field { order: 2; }
+.ux-reference .symptom-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.ux-reference .symptom-chip {
+  min-height: 48px;
+  padding: 9px 17px;
+  border: 2px solid var(--ux-border);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ux-ink);
+  font-size: 15px;
+  font-weight: 500;
+  transition: border-color .16s ease, background .16s ease, color .16s ease;
+}
+.ux-reference .symptom-chip:hover { border-color: #f6a078; }
+.ux-reference .symptom-chip.selected { border-color: var(--ux-accent); background: var(--ux-accent); color: #fff; }
+.ux-reference .intake-complaint-group { gap: 13px; }
+.ux-reference .intake-arrival-group { margin-top: 4px; }
+.ux-reference .fuel-control { display: flex; flex-direction: column; gap: 9px; margin-top: 4px; }
+.ux-reference .fuel-control > label { color: var(--ux-muted); font-size: 15px; font-weight: 550; }
+.ux-reference .fuel-options { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.ux-reference .fuel-option {
+  min-width: 0;
+  min-height: 52px;
+  padding: 8px 4px;
+  border: 2px solid var(--ux-border);
+  border-radius: 13px;
+  background: #fff;
+  color: var(--ux-ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+.ux-reference .fuel-option.selected { border-color: var(--ux-accent); background: var(--ux-accent); color: #fff; }
+
+.ux-reference .entry-panel > .mt-4 { border-color: var(--ux-border); }
+.ux-reference .entry-panel label { color: var(--ux-muted); }
+.ux-reference .entry-panel input:not(.plate-input),
+.ux-reference .entry-panel textarea,
+.ux-reference .entry-panel select,
+.ux-reference .proposal-panel select,
+.ux-reference .notes-label textarea {
+  background: #fff;
+  border-color: var(--ux-border);
+  color: var(--ux-ink);
+}
+.ux-reference .entry-panel [class*="text-[#8a9bb5]"],
+.ux-reference .entry-panel [class*="text-[#bac8d9]"] { color: var(--ux-muted) !important; }
+.ux-reference .entry-panel [class*="text-[#ffab00]"] { color: var(--ux-accent) !important; }
+.ux-reference .entry-panel [class*="bg-[#19243a]"],
+.ux-reference .entry-panel [class*="bg-[#19263b]"] { background: #fff !important; color: var(--ux-ink) !important; border-color: var(--ux-border) !important; }
+.ux-reference .entry-panel [class*="border-[#1e2b43]"] { border-color: var(--ux-border) !important; }
+.ux-reference .entry-panel [class*="bg-emerald-950"] { background: #e5f5eb !important; color: #17613a !important; }
+.ux-reference .damage-checklist { background: #fff !important; border-color: var(--ux-border) !important; color: var(--ux-ink); }
+.ux-reference .damage-checklist h4 { color: var(--ux-ink) !important; }
+.ux-reference .damage-checklist p[class*="text-[#91a1b9]"] { color: var(--ux-muted) !important; }
+.ux-reference .damage-checklist [class*="bg-[#111a2d]"] { background: #f4f7fa !important; border-color: var(--ux-border) !important; }
+.ux-reference .damage-checklist [class*="text-[#edf2fb]"] { color: var(--ux-ink) !important; }
+.ux-reference .damage-checklist [class*="text-[#ffbd00]"] { color: var(--ux-accent) !important; }
+
+.ux-reference .summary-panel { border-bottom: 1px solid var(--ux-border); }
+.ux-reference .summary-top { color: var(--ux-muted); }
+.ux-reference .summary-top b,
+.ux-reference .panel-heading > strong { color: var(--ux-accent); }
+.ux-reference .summary-panel > p { color: var(--ux-muted); }
+.ux-reference .discount-link { color: var(--ux-accent); }
+.ux-reference .quick-list button,
+.ux-reference .parts-panel .mb-3 button { border-color: var(--ux-border); border-radius: 999px; background: #fff; color: var(--ux-ink); }
+.ux-reference .quick-list button b,
+.ux-reference .quick-list button svg { color: var(--ux-accent); }
+.ux-reference .catalog-select,
+.ux-reference .search-field,
+.ux-reference .price-input,
+.ux-reference .labor-total,
+.ux-reference .empty-state,
+.ux-reference .line-list,
+.ux-reference .proposal-client { border-color: var(--ux-border); background: #fff; color: var(--ux-ink); }
+.ux-reference .search-field input,
+.ux-reference .price-input input,
+.ux-reference .labor-total input { color: var(--ux-ink); }
+.ux-reference .search-field input::placeholder,
+.ux-reference .price-input input::placeholder { color: #858b91; }
+.ux-reference .line-item { border-color: var(--ux-border); color: var(--ux-ink); }
+.ux-reference .line-item span,
+.ux-reference .line-item .text-\[\#edf2fb\] { color: var(--ux-ink); }
+.ux-reference .line-item > b,
+.ux-reference .labor-total span > b,
+.ux-reference .labor-total > div { color: var(--ux-accent); }
+.ux-reference .labor-total { border-color: #f4c6ae; }
+.ux-reference .labor-total small,
+.ux-reference .proposal-client small,
+.ux-reference .proposal-client b { color: var(--ux-muted); }
+.ux-reference .proposal-panel h3 { color: var(--ux-ink); }
+.ux-reference .totals > div { color: var(--ux-muted); }
+.ux-reference .totals b { color: var(--ux-ink); }
+.ux-reference .totals .grand-total { border-color: var(--ux-border); color: var(--ux-ink); }
+.ux-reference .totals .grand-total b { color: var(--ux-accent); }
+.ux-reference .notes-label { color: var(--ux-ink); }
+
+.ux-reference .bottom-bar { border-color: var(--ux-border); background: #fff; }
+.ux-reference .back-button,
+.ux-reference .save-os-button,
+.ux-reference .print-button { border-color: var(--ux-border); background: #fff; color: var(--ux-ink); }
+.ux-reference .primary-button { background: var(--ux-primary); color: var(--ux-primary-ink); box-shadow: none; }
+.ux-reference .budget-send-button,
+.ux-reference .add-button { background: var(--ux-accent); color: #fff; box-shadow: 0 5px 14px #f45b0b26; }
+.ux-reference .mobile-plate-label { display: none; }
+.ux-reference .mobile-save-label { display: none; }
+
+@media (max-width: 760px) {
+  .ux-reference .topbar { height: 84px; min-height: 84px; padding: 12px 20px; gap: 12px; }
+  .ux-reference .brand-mark,
+  .ux-reference .brand small,
+  .ux-reference .vehicle-summary,
+  .ux-reference .status,
+  .ux-reference .step-nav { display: none !important; }
+  .ux-reference .brand { min-width: 0; }
+  .ux-reference .brand > span { font-size: 12px; letter-spacing: 1.8px; }
+  .ux-reference .brand h1 { margin-top: 5px; font-family: 'Arial Narrow', 'Roboto Condensed', system-ui, sans-serif; font-size: 23px; font-weight: 850; }
+  .ux-reference .icon-button { margin-left: auto; }
+  .ux-reference .content-area { padding: 20px 21px 26px; gap: 14px; }
+  .ux-reference .entry-panel,
+  .ux-reference .proposal-panel { padding: 0; }
+  .ux-reference .entry-panel > .panel-heading,
+  .ux-reference .entry-panel > .subcopy { display: none; }
+  .ux-reference .intake-form { gap: 34px; }
+  .ux-reference .intake-group { gap: 11px; }
+  .ux-reference .intake-heading { gap: 12px; }
+  .ux-reference .intake-heading > span { flex-basis: 30px; width: 30px; height: 30px; font-size: 15px; }
+  .ux-reference .intake-heading h3 { font-size: 19px; }
+  .ux-reference .plate-field input,
+  .ux-reference .intake-field input,
+  .ux-reference .intake-field textarea { min-height: 62px; padding: 15px 17px; border-radius: 15px; font-size: 17px; }
+  .ux-reference .plate-field .plate-input { min-height: 102px; border-width: 3px; border-radius: 17px; font-size: clamp(32px, 9vw, 45px); }
+  .ux-reference .intake-field textarea { min-height: 118px; }
+  .ux-reference .symptom-options { gap: 8px; }
+  .ux-reference .symptom-chip { min-height: 48px; padding: 9px 16px; font-size: 15px; }
+  .ux-reference .intake-complaint-group { gap: 12px; }
+  .ux-reference .intake-arrival-group { margin-top: 2px; }
+  .ux-reference .fuel-options { gap: 5px; }
+  .ux-reference .fuel-option { min-height: 50px; padding: 7px 2px; border-radius: 12px; font-size: clamp(12px, 3.4vw, 14px); }
+  .ux-reference .entry-panel > .mt-4 { margin-top: 26px; padding-top: 22px; }
+  .ux-reference .content-area .service-panel,
+  .ux-reference .content-area .parts-panel { padding: 10px 0 22px; border-bottom: 1px solid var(--ux-border); }
+  .ux-reference .content-area .summary-panel { padding: 10px 0 42px; }
+  .ux-reference .content-area .proposal-panel { padding: 0; }
+  .ux-reference .add-row { gap: 8px; }
+  .ux-reference .search-field { min-height: 52px; }
+  .ux-reference .price-input { min-height: 48px; }
+  .ux-reference .add-button { min-height: 48px; }
+  .ux-reference .proposal-client { grid-template-columns: 1fr; }
+  .ux-reference .bottom-bar { min-height: 86px; padding: 11px 18px calc(11px + env(safe-area-inset-bottom)); }
+  .ux-reference .footer-left,
+  .ux-reference .cancel-button { display: none !important; }
+  .ux-reference .footer-actions { flex: 1; gap: 8px; }
+  .ux-reference .footer-actions .primary-button { width: 100%; min-height: 62px; border-radius: 15px; padding: 0 14px; font-size: 17px; font-weight: 850; letter-spacing: .035em; text-transform: uppercase; }
+  .ux-reference .footer-actions .budget-send-button { background: var(--ux-accent); color: #fff; }
+  .ux-reference .footer-actions .print-button { flex: 1; min-height: 58px; padding: 0 9px; font-size: 12px; }
+  .ux-reference .footer-actions:has(.print-button) { display: grid; grid-template-columns: 1fr 1fr; }
+  .ux-reference .summary-top { gap: 7px 12px; font-size: 12px; }
+  .ux-reference .summary-panel > p,
+  .ux-reference .discount-link { font-size: 12px; }
+  .ux-reference .panel-heading h2 { font-size: 16px; }
+  .ux-reference .panel-heading > strong { font-size: 13px; }
+  .ux-reference .section-label { font-size: 13px; line-height: 1.45; }
+  .ux-reference .quick-list { gap: 7px; }
+  .ux-reference .quick-list button { min-height: 42px; padding: 8px 12px; font-size: 12px; }
+  .ux-reference .quick-list button b { font-size: 12px; }
+  .ux-reference .catalog-select { min-height: 50px; height: auto; padding: 9px 12px; font-size: 13px; }
+  .ux-reference .search-field input,
+  .ux-reference .price-input input { font-size: 15px; }
+  .ux-reference .add-button { font-size: 13px; }
+  .ux-reference .empty-state { min-height: 68px; font-size: 13px; }
+  .ux-reference .line-item { font-size: 13px; }
+  .ux-reference .line-item [class*="text-[11px]"] { font-size: 12px; }
+  .ux-reference .labor-total span > b { font-size: 12px; }
+  .ux-reference .labor-total small { font-size: 12px; }
+  .ux-reference .proposal-client { gap: 15px; padding: 16px; }
+  .ux-reference .proposal-client small { font-size: 11px; }
+  .ux-reference .proposal-client b { font-size: 14px; }
+  .ux-reference .proposal-panel h3 { font-size: 16px; }
+  .ux-reference .proposal-panel .line-item { font-size: 14px; }
+  .ux-reference .footer-actions:has(.print-button) > button { min-width: 0; }
+  .ux-reference .footer-actions:has(.print-button) .primary-button { padding: 0 8px; font-size: 12px; letter-spacing: 0; line-height: 1.15; white-space: nowrap; }
+  .ux-reference .footer-actions:has(.print-button) .budget-send-button svg { display: none; }
+  .ux-reference .step-itens .footer-left { display: flex !important; flex: 0 0 auto; }
+  .ux-reference .step-itens .footer-left .back-button { display: flex; min-height: 48px; padding: 8px 10px; }
+  .ux-reference .bottom-bar:has(.save-os-button) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-height: 136px; }
+  .ux-reference .bottom-bar:has(.save-os-button) .footer-left { display: contents !important; }
+  .ux-reference .bottom-bar:has(.save-os-button) .back-button { display: flex !important; grid-column: 1; grid-row: 1; justify-content: center; min-height: 40px; }
+  .ux-reference .bottom-bar:has(.save-os-button) .save-os-button { grid-column: 2; grid-row: 1; width: 100%; min-height: 40px; font-size: 12px; }
+  .ux-reference .bottom-bar:has(.save-os-button) .footer-actions { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: 1fr 1fr; }
+  .ux-reference .mobile-save-label { display: inline; }
+  .ux-reference .desktop-save-label { display: none; }
+  .ux-reference .desktop-continue-label { display: none; }
+  .ux-reference .mobile-plate-label { display: inline; }
+  .ux-reference .arrow-next { display: none; }
+}
