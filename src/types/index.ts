@@ -146,6 +146,8 @@ export interface OrderServiceItem {
   commissionRate: number;
   commissionValue: number;
   completed?: boolean;
+  completedAt?: string; // Horário de conclusão (ex: '14:32')
+  completedBy?: string; // Nome do mecânico que executou a tarefa
 }
 
 export interface DamagePoint {

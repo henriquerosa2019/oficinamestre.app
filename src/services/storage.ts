@@ -419,9 +419,9 @@ const INITIAL_ORDERS: ServiceOrder[] = [
       additionalNotes: 'Cliente autorizou peças de 1ª linha.'
     },
     parts: [
-      { id: 'poi-1', partId: 'part-3', code: 'N-1238', description: 'Jogo Pastilha Freio Dianteira Gol/Voyage G5/G6', quantity: 1, unitCost: 62.0, unitPrice: 135.0, total: 135.0 },
-      { id: 'poi-2', partId: 'part-1', code: 'MOT-5W30-1L', description: 'Óleo Motor 5W30 Sintético 1L', quantity: 4, unitCost: 38.5, unitPrice: 65.0, total: 260.0 },
-      { id: 'poi-3', partId: 'part-2', code: 'WO-205', description: 'Filtro de Óleo Blindado VW/Fiat', quantity: 1, unitCost: 18.0, unitPrice: 38.0, total: 38.0 },
+      { id: 'poi-1', partId: 'part-3', code: 'N-1238', description: 'Jogo Pastilha Freio Dianteira Gol/Voyage G5/G6', quantity: 1, unitCost: 62.0, unitPrice: 135.0, total: 135.0, status: 'separada' },
+      { id: 'poi-2', partId: 'part-1', code: 'MOT-5W30-1L', description: 'Óleo Motor 5W30 Sintético 1L', quantity: 4, unitCost: 38.5, unitPrice: 65.0, total: 260.0, status: 'separada' },
+      { id: 'poi-3', partId: 'part-2', code: 'WO-205', description: 'Filtro de Óleo Blindado VW/Fiat', quantity: 1, unitCost: 18.0, unitPrice: 38.0, total: 38.0, status: 'separada' },
     ],
     services: [
       { id: 'soi-1', serviceId: 'srv-3', description: 'Troca de Pastilhas de Freio Dianteiro', mechanicId: 'mec-1', price: 90.0, commissionRate: 20, commissionValue: 18.0 },
