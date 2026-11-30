@@ -194,7 +194,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* Cards de Métricas Principais */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Faturamento */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-sm relative overflow-hidden">
+        <div className="metric-card-rico bg-slate-900 border border-slate-800 rounded-xl p-5 relative overflow-hidden">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
               Faturamento Concluído
@@ -215,7 +215,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* Lucro Real Líquido */}
-        <div className="bg-slate-900 border border-amber-500/30 rounded-xl p-5 shadow-sm relative overflow-hidden bg-gradient-to-br from-slate-900 via-slate-900 to-amber-950/20">
+        <div className="metric-card-rico bg-slate-900 border border-amber-500/30 rounded-xl p-5 relative overflow-hidden bg-gradient-to-br from-slate-900 via-slate-900 to-amber-950/20">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
               <span>Lucro Real da Oficina</span>
@@ -235,7 +235,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* Carros no Pátio */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-sm">
+        <div className="metric-card-rico bg-slate-900 border border-slate-800 rounded-xl p-5 relative overflow-hidden">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
               Veículos no Pátio
@@ -254,7 +254,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* Ticket Médio */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-sm">
+        <div className="metric-card-rico bg-slate-900 border border-slate-800 rounded-xl p-5 relative overflow-hidden">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
               Ticket Médio / O.S.
