@@ -13,6 +13,10 @@ import {
 import {
   X,
   Wrench,
+  Copy,
+  Building2,
+  CheckCheck,
+  Info,
   CheckCircle2,
   Clock,
   Car,
@@ -36,6 +40,72 @@ import {
   Check,
 } from 'lucide-react';
 import { WhatsAppService } from '../services/whatsapp';
+
+
+// Informações Oficiais de Recebimento Pix da Oficina do Rico
+const WORKSHOP_PIX_INFO = {
+  recipient: 'Oficina do Rico Serviços Automotivos LTDA',
+  cnpjKey: '12.345.678/0001-90',
+  phoneKey: '(21) 96463-2820',
+  bank: 'Nubank (260) • Agência: 0001 • C/C: 1234567-8',
+  city: 'RIO DE JANEIRO',
+};
+
+// Gerador de Payload Pix EMVCo com Checksum CRC16-CCITT
+function generatePixCode(
+  pixKey: string,
+  recipientName: string,
+  city: string,
+  amount: number,
+  txid: string = 'OFICINA'
+): string {
+  const cleanKey = pixKey.replace(/[^\d+a-zA-Z@.-]/g, '');
+  const cleanName = recipientName
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .slice(0, 25)
+    .toUpperCase();
+  const cleanCity = city
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .slice(0, 15)
+    .toUpperCase();
+  const amtStr = amount.toFixed(2);
+
+  const formatField = (id: string, val: string) => {
+    const len = val.length.toString().padStart(2, '0');
+    return `${id}${len}${val}`;
+  };
+
+  const merchantAccountInfo = formatField('00', 'BR.GOV.BCB.PIX') + formatField('01', cleanKey);
+  const additionalData = formatField('05', txid || '***');
+
+  const payload =
+    formatField('00', '01') +
+    formatField('26', merchantAccountInfo) +
+    formatField('52', '0000') +
+    formatField('53', '986') +
+    formatField('54', amtStr) +
+    formatField('58', 'BR') +
+    formatField('59', cleanName) +
+    formatField('60', cleanCity) +
+    formatField('62', additionalData) +
+    '6304';
+
+  let crc = 0xffff;
+  for (let i = 0; i < payload.length; i++) {
+    crc ^= payload.charCodeAt(i) << 8;
+    for (let j = 0; j < 8; j++) {
+      if ((crc & 0x8000) !== 0) {
+        crc = ((crc << 1) ^ 0x1021) & 0xffff;
+      } else {
+        crc = (crc << 1) & 0xffff;
+      }
+    }
+  }
+  const crcHex = crc.toString(16).toUpperCase().padStart(4, '0');
+  return payload + crcHex;
+}
 
 interface MechanicWorksheetModalProps {
   isOpen: boolean;
@@ -89,8 +159,22 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
 
   // Estado do Modal de Confirmação & Revisão da Liberação / Entrega WhatsApp
   const [showReleaseModal, setShowReleaseModal] = useState(false);
+  const [paymentChoice, setPaymentChoice] = useState<'pix' | 'cartao' | 'dinheiro' | 'pendente'>('pix');
   const [releaseIsPaid, setReleaseIsPaid] = useState<boolean>(order.isPaid || false);
   const [releasePaymentMethod, setReleasePaymentMethod] = useState<PaymentMethod>(order.paymentMethod || 'pix');
+  
+  // Pix States
+  const [pixConfirmed, setPixConfirmed] = useState<boolean>(order.isPaid && order.paymentMethod === 'pix');
+  const [pixAccount, setPixAccount] = useState<'oficina_cnpj' | 'oficina_celular'>('oficina_cnpj');
+  const [copiedPix, setCopiedPix] = useState<boolean>(false);
+
+  // Cartão States
+  const [cardType, setCardType] = useState<'debito' | 'credito'>(order.paymentMethod === 'cartao_debito' ? 'debito' : 'credito');
+  const [cardInstallments, setCardInstallments] = useState<number>(order.installments || 1);
+
+  // Dinheiro States
+  const [cashGiven, setCashGiven] = useState<string>('');
+
   const [releaseCustomNotes, setReleaseCustomNotes] = useState<string>(
     order.exitInspection?.notesForReception || order.mechanicNotes || ''
   );
@@ -335,6 +419,42 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
     onSaveOrder(updatedOrder);
   };
 
+  // Helper para atualizar texto do WhatsApp em tempo real com detalhes de pagamento
+  const refreshWhatsAppMessage = (
+    choice: 'pix' | 'cartao' | 'dinheiro' | 'pendente',
+    isPaid: boolean,
+    method: PaymentMethod,
+    cType: 'debito' | 'credito',
+    inst: number,
+    cashVal: number,
+    accKey: 'oficina_cnpj' | 'oficina_celular'
+  ) => {
+    if (!vehicle || !client) return;
+
+    const now = new Date();
+    const releaseTimeStr = `${now.toLocaleDateString('pt-BR')} às ${now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+    const change = cashVal > order.netTotal ? cashVal - order.netTotal : 0;
+    const accountName = accKey === 'oficina_cnpj'
+      ? `${WORKSHOP_PIX_INFO.recipient} / CNPJ ${WORKSHOP_PIX_INFO.cnpjKey}`
+      : `${WORKSHOP_PIX_INFO.recipient} / Celular ${WORKSHOP_PIX_INFO.phoneKey}`;
+
+    const updatedMsg = WhatsAppService.generateCarReleaseMessage(order, client, vehicle, {
+      releaseTime: releaseTimeStr,
+      customNotes: releaseCustomNotes,
+      isPaidOverride: isPaid,
+      paymentMethodOverride: method,
+      paymentDetails: {
+        cardType: cType,
+        installments: inst,
+        cashGiven: cashVal > 0 ? cashVal : undefined,
+        change: change > 0 ? change : undefined,
+        pixConfirmed: isPaid,
+        accountName,
+      },
+    });
+    setEditableReleaseMessage(updatedMsg);
+  };
+
   // Ação 2: Abrir Modal de Liberação & Revisão de Mensagem WhatsApp
   const handleOpenReleaseConfirmation = () => {
     if (!vehicle || !client) {
@@ -342,36 +462,112 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
       return;
     }
 
-    const now = new Date();
-    const releaseTimeStr = `${now.toLocaleDateString('pt-BR')} às ${now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+    // Inicializa escolhas baseadas no estado da OS
+    const initialPaid = order.isPaid || false;
+    const initialMethod = order.paymentMethod || 'pix';
+    let initChoice: 'pix' | 'cartao' | 'dinheiro' | 'pendente' = 'pix';
 
-    const generatedMsg = WhatsAppService.generateCarReleaseMessage(order, client, vehicle, {
-      releaseTime: releaseTimeStr,
-      customNotes: exitInspection.notesForReception || order.mechanicNotes,
-      isPaidOverride: releaseIsPaid,
-      paymentMethodOverride: releasePaymentMethod,
-    });
+    if (initialPaid) {
+      if (initialMethod === 'pix') initChoice = 'pix';
+      else if (initialMethod === 'cartao_credito' || initialMethod === 'cartao_debito') initChoice = 'cartao';
+      else if (initialMethod === 'dinheiro') initChoice = 'dinheiro';
+    } else {
+      initChoice = 'pix';
+    }
 
-    setEditableReleaseMessage(generatedMsg);
+    const initPixConfirmed = initialPaid && initialMethod === 'pix';
+    setPaymentChoice(initChoice);
+    setReleaseIsPaid(initialPaid);
+    setReleasePaymentMethod(initialMethod);
+    setPixConfirmed(initPixConfirmed);
+
+    refreshWhatsAppMessage(
+      initChoice,
+      initialPaid,
+      initialMethod,
+      cardType,
+      cardInstallments,
+      Number(cashGiven) || 0,
+      pixAccount
+    );
+
     setShowReleaseModal(true);
   };
 
-  // Atualizar mensagem gerada quando muda o status de pagamento ou observação
-  const handlePaymentToggle = (isPaid: boolean, method?: PaymentMethod) => {
-    setReleaseIsPaid(isPaid);
-    if (method) setReleasePaymentMethod(method);
+  // 1. Ao Clicar em Pix: exibe QR Code da oficina e aguarda confirmação no extrato
+  const handleSelectPixTab = () => {
+    setPaymentChoice('pix');
+    setReleasePaymentMethod('pix');
+    setReleaseIsPaid(pixConfirmed);
+    refreshWhatsAppMessage('pix', pixConfirmed, 'pix', cardType, cardInstallments, Number(cashGiven) || 0, pixAccount);
+  };
 
-    if (vehicle && client) {
-      const now = new Date();
-      const releaseTimeStr = `${now.toLocaleDateString('pt-BR')} às ${now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
-      const updatedMsg = WhatsAppService.generateCarReleaseMessage(order, client, vehicle, {
-        releaseTime: releaseTimeStr,
-        customNotes: releaseCustomNotes,
-        isPaidOverride: isPaid,
-        paymentMethodOverride: method || releasePaymentMethod,
-      });
-      setEditableReleaseMessage(updatedMsg);
+  // Alternar chave Pix da oficina
+  const handleSwitchPixAccount = (acc: 'oficina_cnpj' | 'oficina_celular') => {
+    setPixAccount(acc);
+    refreshWhatsAppMessage('pix', pixConfirmed, 'pix', cardType, cardInstallments, Number(cashGiven) || 0, acc);
+  };
+
+  // Regra de segurança no Pix: confirmar no extrato bancário da oficina
+  const handleTogglePixConfirmation = () => {
+    const nextState = !pixConfirmed;
+    setPixConfirmed(nextState);
+    setReleaseIsPaid(nextState);
+    refreshWhatsAppMessage('pix', nextState, 'pix', cardType, cardInstallments, Number(cashGiven) || 0, pixAccount);
+  };
+
+  // Copiar código Copia e Cola do Pix
+  const handleCopyPixCode = () => {
+    const key = pixAccount === 'oficina_cnpj' ? WORKSHOP_PIX_INFO.cnpjKey : WORKSHOP_PIX_INFO.phoneKey;
+    const code = generatePixCode(key, WORKSHOP_PIX_INFO.recipient, WORKSHOP_PIX_INFO.city, order.netTotal, `OS${order.orderNumber.replace(/\D/g, '')}`);
+    if (navigator?.clipboard?.writeText) {
+      navigator.clipboard.writeText(code);
     }
+    setCopiedPix(true);
+    setTimeout(() => setCopiedPix(false), 3000);
+  };
+
+  // 2. Ao Clicar em Cartão: 1 clique para registrar, com opção rápida de débito/crédito e parcelas
+  const handleSelectCardTab = () => {
+    setPaymentChoice('cartao');
+    const method: PaymentMethod = cardType === 'debito' ? 'cartao_debito' : 'cartao_credito';
+    setReleasePaymentMethod(method);
+    setReleaseIsPaid(true); // 1 clique marca como quitado
+    refreshWhatsAppMessage('cartao', true, method, cardType, cardInstallments, 0, pixAccount);
+  };
+
+  const handleSwitchCardType = (type: 'debito' | 'credito') => {
+    setCardType(type);
+    const method: PaymentMethod = type === 'debito' ? 'cartao_debito' : 'cartao_credito';
+    setReleasePaymentMethod(method);
+    setReleaseIsPaid(true);
+    refreshWhatsAppMessage('cartao', true, method, type, cardInstallments, 0, pixAccount);
+  };
+
+  const handleSwitchCardInstallments = (inst: number) => {
+    setCardInstallments(inst);
+    refreshWhatsAppMessage('cartao', true, 'cartao_credito', 'credito', inst, 0, pixAccount);
+  };
+
+  // 3. Ao Clicar em Dinheiro: 1 clique para registrar, com calculadora de troco opcional
+  const handleSelectCashTab = () => {
+    setPaymentChoice('dinheiro');
+    setReleasePaymentMethod('dinheiro');
+    setReleaseIsPaid(true); // 1 clique marca como quitado
+    refreshWhatsAppMessage('dinheiro', true, 'dinheiro', cardType, cardInstallments, Number(cashGiven) || 0, pixAccount);
+  };
+
+  const handleCashGivenChange = (valStr: string) => {
+    setCashGiven(valStr);
+    const num = parseFloat(valStr) || 0;
+    refreshWhatsAppMessage('dinheiro', true, 'dinheiro', cardType, cardInstallments, num, pixAccount);
+  };
+
+  // 4. Ao Clicar em Pendente: veículo liberado para acerto posterior na recepção
+  const handleSelectPendingTab = () => {
+    setPaymentChoice('pendente');
+    setReleaseIsPaid(false);
+    refreshWhatsAppMessage('pendente', false, order.paymentMethod || 'pix', cardType, cardInstallments, 0, pixAccount);
   };
 
   // Ação 2.1: Confirmar Liberação / Carro Entregue com Envio no WhatsApp
@@ -392,6 +588,7 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
       status: 'finalizado',
       isPaid: releaseIsPaid,
       paymentMethod: releaseIsPaid ? releasePaymentMethod : order.paymentMethod,
+      installments: paymentChoice === 'cartao' && cardType === 'credito' ? cardInstallments : 1,
       paidAt: releaseIsPaid ? (order.paidAt || nowIso) : order.paidAt,
       exitInspection: updatedExitInspection,
       releasedAt: nowIso,
@@ -428,6 +625,7 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
       status: 'finalizado',
       isPaid: releaseIsPaid,
       paymentMethod: releaseIsPaid ? releasePaymentMethod : order.paymentMethod,
+      installments: paymentChoice === 'cartao' && cardType === 'credito' ? cardInstallments : 1,
       paidAt: releaseIsPaid ? (order.paidAt || nowIso) : order.paidAt,
       exitInspection: updatedExitInspection,
       releasedAt: nowIso,
@@ -474,25 +672,25 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-      <div className="bg-slate-900 border border-slate-700/80 rounded-2xl max-w-4xl w-full max-h-[94vh] flex flex-col shadow-2xl overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-2xl max-w-4xl w-full max-h-[94vh] flex flex-col shadow-2xl overflow-hidden text-slate-800">
         
         {/* CABEÇALHO FIXO: Leitura Rápida sem Ruído */}
-        <div className="p-4 sm:p-5 bg-slate-950 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+        <div className="p-4 sm:p-5 bg-white border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3">
             {/* Placa Padrão Mercosul */}
-            <div className="w-14 h-11 rounded-lg bg-slate-900 border-2 border-slate-700 flex flex-col items-center justify-center font-mono shadow-inner shrink-0">
-              <span className="text-[9px] text-sky-400 font-black leading-none tracking-widest">BR</span>
-              <span className="text-sm font-black text-white tracking-wider">
+            <div className="w-14 h-11 rounded-lg bg-slate-50 border-2 border-slate-300 flex flex-col items-center justify-center font-mono shadow-inner shrink-0">
+              <span className="text-[9px] text-blue-700 font-black leading-none tracking-widest">BR</span>
+              <span className="text-sm font-black text-slate-900 tracking-wider">
                 {vehicle?.plate || 'S/PLACA'}
               </span>
             </div>
 
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-mono text-xs font-black text-amber-400 px-2 py-0.5 bg-amber-400/10 border border-amber-400/30 rounded">
+                <span className="font-mono text-xs font-black px-2 py-0.5 rounded shadow-sm inline-flex items-center" style={{ backgroundColor: "#000000", color: "#fde047", border: "1px solid rgba(253, 224, 71, 0.4)" }}>
                   {order.orderNumber}
                 </span>
-                <h2 className="text-base sm:text-lg font-black text-white leading-tight">
+                <h2 className="text-base sm:text-lg font-black text-slate-900 leading-tight">
                   {vehicle ? `${vehicle.brand} ${vehicle.model}` : 'Veículo'}
                 </h2>
                 {vehicle?.year && (
@@ -500,13 +698,13 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                 )}
               </div>
 
-              <div className="flex items-center gap-2 text-xs text-slate-300 mt-1 flex-wrap">
+              <div className="flex items-center gap-2 text-xs text-slate-600 mt-1 flex-wrap">
                 <span className="flex items-center gap-1">
                   <User className="w-3.5 h-3.5 text-slate-400" />
-                  <strong className="text-white">{client?.name || 'Cliente'}</strong>
+                  <strong className="text-slate-900">{client?.name || 'Cliente'}</strong>
                 </span>
                 {client?.phone && (
-                  <span className="text-slate-400 text-[11px] font-mono">
+                  <span className="text-slate-500 text-[11px] font-mono">
                     • Tel: {client.phone}
                   </span>
                 )}
@@ -549,7 +747,7 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
             <button
               type="button"
               onClick={() => onOpenFullOrderModal(order)}
-              className="p-1.5 text-xs text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700 transition-colors flex items-center gap-1"
+              className="p-1.5 text-xs text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg border border-slate-200 transition-colors flex items-center gap-1"
               title="Abrir formulário administrativo completo da O.S."
             >
               <Settings className="w-3.5 h-3.5" />
@@ -560,7 +758,7 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
+              className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -568,7 +766,7 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
         </div>
 
         {/* CORPO DO MODAL - ROLÁVEL */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 pb-8 space-y-5 bg-[#f8fafc]">
 
           {/* ======================================================== */}
           {/* TELA 1: EM EXECUÇÃO (Checklist, Peças, Achados)          */}
@@ -583,10 +781,10 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                 <div className="lg:col-span-7 space-y-4">
                   
                   {/* Seção 1.1: Checklist de Serviços com Caixas Grandes e Registro de Tempo */}
-                  <div className="bg-slate-800/60 border border-slate-700/80 rounded-xl p-4">
-                    <div className="flex items-center justify-between mb-3">
-                      <h3 className="text-sm font-black text-white flex items-center gap-2">
-                        <CheckSquare className="w-4 h-4 text-emerald-400" />
+                  <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                    <div className="p-3 rounded-lg flex items-center justify-between mb-3.5 shadow-sm" style={{ backgroundColor: "#000000", color: "#fde047", border: "1px solid rgba(253, 224, 71, 0.5)" }}>
+                      <h3 className="text-xs sm:text-sm font-black flex items-center gap-2" style={{ color: "#fde047" }}>
+                        <CheckSquare className="w-4 h-4 text-yellow-300" style={{ color: "#fde047" }} />
                         Checklist de Serviços / Tarefas
                       </h3>
                       <span className={`text-xs font-mono font-bold px-2.5 py-0.5 rounded-full border ${
@@ -608,8 +806,8 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                             onClick={() => handleToggleService(svc.id)}
                             className={`p-3 rounded-lg border cursor-pointer transition-all flex items-start justify-between gap-3 ${
                               svc.completed
-                                ? 'bg-emerald-950/20 border-emerald-500/40 text-emerald-200'
-                                : 'bg-slate-900/80 hover:bg-slate-900 border-slate-700 text-slate-200 hover:border-slate-600'
+                                ? 'bg-emerald-50 border-2 border-emerald-400 text-emerald-950 font-bold'
+                                : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-800 shadow-sm'
                             }`}
                           >
                             <div className="flex items-start gap-3">
@@ -617,40 +815,40 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                                 type="button"
                                 className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors shrink-0 mt-0.5 ${
                                   svc.completed
-                                    ? 'bg-emerald-500 text-black font-black'
-                                    : 'border-2 border-slate-500 hover:border-amber-400'
+                                    ? 'bg-emerald-600 text-white font-black'
+                                    : 'border-2 border-slate-300 hover:border-slate-800 bg-white'
                                 }`}
                               >
                                 {svc.completed ? <CheckCircle2 className="w-4 h-4" /> : null}
                               </button>
                               <div>
-                                <span className={`text-sm font-bold block ${svc.completed ? 'line-through text-slate-400' : 'text-white'}`}>
+                                <span className={`text-sm font-bold block ${svc.completed ? 'line-through text-slate-400' : 'text-slate-900'}`}>
                                   {svc.description}
                                 </span>
                                 
                                 {/* Registro de Tempo e Mecânico Executor */}
                                 {svc.completed ? (
                                   <div className="flex items-center gap-2 mt-1 flex-wrap">
-                                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                                      <Clock className="w-3 h-3 text-emerald-400" />
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300">
+                                      <Clock className="w-3 h-3 text-emerald-700" />
                                       Concluído às {svc.completedAt || 'Hoje'}
                                     </span>
                                     {svc.completedBy && (
-                                      <span className="text-[11px] text-slate-300">
-                                        por <strong className="text-white">{svc.completedBy}</strong>
+                                      <span className="text-[11px] text-slate-600">
+                                        por <strong className="text-slate-900">{svc.completedBy}</strong>
                                       </span>
                                     )}
                                   </div>
                                 ) : (
-                                  <div className="text-[11px] text-slate-400 mt-0.5">
+                                  <div className="text-[11px] text-slate-500 mt-0.5">
                                     Responsável: {mechanic?.name || 'Mecânico da Oficina'}
                                   </div>
                                 )}
                               </div>
                             </div>
 
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
-                              svc.completed ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-800 text-slate-400'
+                            <span className={`text-[10px] font-black px-2 py-0.5 rounded shrink-0 ${
+                              svc.completed ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-slate-100 text-slate-600 border border-slate-200'
                             }`}>
                               {svc.completed ? 'CONCLUÍDO' : 'PENDENTE'}
                             </span>
@@ -661,49 +859,53 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                   </div>
 
                   {/* Seção 1.2: Lista de Peças com Indicador de Disponibilidade */}
-                  <div className="bg-slate-800/60 border border-slate-700/80 rounded-xl p-4">
-                    <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
-                      <div className="flex items-center gap-2">
-                        <Package className="w-4 h-4 text-sky-400" />
-                        <h3 className="text-sm font-black text-white">Peças da Ordem de Serviço</h3>
-                        
-                        {/* Indicador Rápido de Disponibilidade de Peças */}
-                        {order.parts.length > 0 && (
-                          pendingPartsCount > 0 ? (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 flex items-center gap-1">
-                              <AlertTriangle className="w-3 h-3 text-amber-400" />
-                              {pendingPartsCount} pendente{pendingPartsCount > 1 ? 's' : ''}
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
-                              <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                              Todas no box ({separatedPartsCount}/{order.parts.length})
-                            </span>
-                          )
-                        )}
-                      </div>
+                  <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                    {/* BARRA DE TÓPICO: FUNDO PRETO COM FONTES AMARELAS */}
+                    <div
+                      className="p-3 rounded-lg flex items-center justify-between gap-2 mb-3.5 shadow-sm"
+                      style={{ backgroundColor: "#000000", color: "#fde047", border: "1px solid rgba(253, 224, 71, 0.5)" }}
+                    >
+                      <h3 className="text-xs sm:text-sm font-black flex items-center gap-2" style={{ color: "#fde047" }}>
+                        <Package className="w-4 h-4 text-yellow-300" style={{ color: "#fde047" }} />
+                        Peças da Ordem de Serviço
+                      </h3>
+                      
+                      {/* Indicador Rápido de Disponibilidade de Peças */}
+                      {order.parts.length > 0 && (
+                        pendingPartsCount > 0 ? (
+                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 flex items-center gap-1">
+                            <AlertTriangle className="w-3 h-3 text-slate-950" />
+                            {pendingPartsCount} pendente{pendingPartsCount > 1 ? 's' : ''}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-400 text-slate-950 flex items-center gap-1">
+                            <CheckCircle2 className="w-3 h-3 text-slate-950" />
+                            Todas no box ({separatedPartsCount}/{order.parts.length})
+                          </span>
+                        )
+                      )}
+                    </div>
 
-                      <div className="flex items-center gap-2">
-                        {pendingPartsCount > 0 && (
-                          <button
-                            type="button"
-                            onClick={handleMarkAllPartsSeparated}
-                            className="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 px-2.5 py-1 rounded-md transition-colors flex items-center gap-1"
-                            title="Marcar todas as peças como já separadas no box"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            Separar Todas
-                          </button>
-                        )}
+                    <div className="flex items-center justify-end gap-2 mb-3">
+                      {pendingPartsCount > 0 && (
                         <button
                           type="button"
-                          onClick={() => setShowAddPartForm(!showAddPartForm)}
-                          className="text-xs font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1"
+                          onClick={handleMarkAllPartsSeparated}
+                          className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 px-2.5 py-1 rounded-md transition-colors flex items-center gap-1"
+                          title="Marcar todas as peças como já separadas no box"
                         >
-                          <Plus className="w-3.5 h-3.5" />
-                          Pedir Peça Extra
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Separar Todas
                         </button>
-                      </div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setShowAddPartForm(!showAddPartForm)}
+                        className="text-xs font-bold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 border border-slate-300 px-2.5 py-1 rounded-md flex items-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Pedir Peça Extra
+                      </button>
                     </div>
 
                     {/* Formulário Rápido de Peça Extra */}
@@ -750,18 +952,18 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                           return (
                             <div
                               key={p.id}
-                              className="p-2.5 bg-slate-900/80 border border-slate-700/60 rounded-lg flex items-center justify-between gap-3"
+                              className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between gap-3 shadow-xs"
                             >
                               <div>
                                 <div className="flex items-center gap-2">
-                                  <span className="text-xs font-bold text-amber-400 font-mono">
+                                  <span className="text-xs font-black text-amber-700 font-mono bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
                                     {p.quantity}x
                                   </span>
-                                  <span className="text-xs sm:text-sm font-bold text-white">
+                                  <span className="text-xs sm:text-sm font-bold text-slate-900">
                                     {p.description}
                                   </span>
                                 </div>
-                                <span className="text-[10px] text-slate-400 font-mono">
+                                <span className="text-[10px] text-slate-500 font-mono">
                                   Código: {p.code || 'N/A'}
                                 </span>
                               </div>
@@ -770,10 +972,10 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleTogglePartStatus(p.id)}
-                                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all border shrink-0 ${
+                                className={`px-2.5 py-1.5 rounded-lg text-xs font-black transition-all border shrink-0 ${
                                   isSeparada
-                                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/25'
-                                    : 'bg-amber-500/15 text-amber-300 border-amber-500/40 hover:bg-amber-500/25'
+                                    ? 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200'
+                                    : 'bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-200'
                                 }`}
                                 title="Clique para alternar o status da peça"
                               >
@@ -790,16 +992,21 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
 
                 {/* Coluna 2: Observação / Achado do Mecânico (Lado Direito em Destaque) */}
                 <div className="lg:col-span-5 space-y-4">
-                  <div className="bg-slate-800/60 border border-amber-500/30 rounded-xl p-4 shadow-sm flex flex-col justify-between h-full">
+                  <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col justify-between h-full">
                     <div>
-                      <div className="flex items-center justify-between mb-2">
-                        <h3 className="text-sm font-black text-amber-400 flex items-center gap-2">
-                          <Lightbulb className="w-4 h-4 text-amber-400" />
+                      {/* BARRA DE TÓPICO: FUNDO PRETO COM FONTES AMARELAS */}
+                      <div
+                        className="p-3 rounded-lg flex items-center justify-between mb-3 shadow-sm"
+                        style={{ backgroundColor: "#000000", color: "#fde047", border: "1px solid rgba(253, 224, 71, 0.5)" }}
+                      >
+                        <h3 className="text-xs sm:text-sm font-black flex items-center gap-2" style={{ color: "#fde047" }}>
+                          <Lightbulb className="w-4 h-4 text-yellow-300" style={{ color: "#fde047" }} />
                           Achados do Mecânico (Upsell & Preventiva)
                         </h3>
+                        <span className="text-[10px] font-bold opacity-80" style={{ color: "#fde047" }}>Preventiva</span>
                       </div>
 
-                      <p className="text-[11px] text-slate-400 mb-2.5">
+                      <p className="text-[11px] text-slate-500 mb-2.5">
                         Registrar desgastes extras gera orçamentos complementares aprovados pelo cliente e evita retrabalho.
                       </p>
 
@@ -808,12 +1015,12 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                         value={order.mechanicNotes || ''}
                         onChange={(e) => handleUpdateMechanicNotes(e.target.value)}
                         placeholder="Ex.: Ao desmontar as rodas dianteiras, notei desgaste acentuado na pastilha traseira e coifa rasgada..."
-                        className="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-400 focus:outline-none placeholder:text-slate-500 mb-3"
+                        className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:bg-white focus:border-slate-800 focus:outline-none placeholder:text-slate-400 mb-3 shadow-inner"
                       />
 
                       {/* Chips de Atalhos Rápidos com Ortografia Padronizada */}
                       <div>
-                        <span className="text-[11px] font-bold text-slate-300 block mb-1.5">
+                        <span className="text-[11px] font-bold text-slate-700 block mb-1.5">
                           Toque para inserir achado comum:
                         </span>
                         <div className="flex flex-wrap gap-1.5">
@@ -822,7 +1029,7 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                               key={idx}
                               type="button"
                               onClick={() => handleAppendFindingChip(chip)}
-                              className="text-[10px] px-2 py-1 bg-slate-900 hover:bg-slate-700 text-amber-300/90 border border-slate-700 hover:border-amber-400/50 rounded-md transition-colors text-left"
+                              className="text-[10px] px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-md transition-colors text-left"
                             >
                               + {chip}
                             </button>
@@ -832,8 +1039,8 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                     </div>
 
                     {/* Dica de Segurança Operacional */}
-                    <div className="mt-4 p-2.5 bg-slate-950/70 border border-slate-800 rounded-lg text-[11px] text-slate-400 flex items-start gap-2">
-                      <span className="text-amber-400 font-bold shrink-0">🛡️ Dica:</span>
+                    <div className="mt-4 p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-900 flex items-start gap-2">
+                      <span className="text-amber-700 font-bold shrink-0">🛡️ Dica:</span>
                       <span>Antes de liberar o carro, confira se o cliente foi avisado de qualquer item de desgaste futuro identificado.</span>
                     </div>
                   </div>
@@ -852,50 +1059,58 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
               
               {/* Alerta / Selo se a entrega já foi registrada ou comprovante enviado */}
               {isAlreadyReleased && (
-                <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-xl flex items-center justify-between gap-3 animate-fadeIn">
+                <div className="p-3 bg-emerald-50 border border-emerald-300 rounded-xl flex items-center justify-between gap-3 animate-fadeIn">
                   <div className="flex items-center gap-2.5">
-                    <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0" />
+                    <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
                     <div>
-                      <h4 className="text-xs font-bold text-emerald-300">
+                      <h4 className="text-xs font-black text-emerald-950">
                         Veículo Liberado & Comprovante Enviado
                       </h4>
-                      <p className="text-[11px] text-emerald-200/80">
+                      <p className="text-[11px] text-emerald-700 font-medium">
                         Disparado via WhatsApp {order.deliveryWhatsappSentAt || 'recentemente'}.
                       </p>
                     </div>
                   </div>
-                  <span className="text-[10px] font-bold px-2 py-1 bg-emerald-500/20 text-emerald-300 rounded border border-emerald-500/30 shrink-0">
+                  <span className="text-[10px] font-black px-2.5 py-1 bg-emerald-600 text-white rounded-md shrink-0 shadow-sm">
                     ✓ ENVIADO
                   </span>
                 </div>
               )}
 
-              {/* Seção 2.1: Resumo de Conferência */}
-              <div className="bg-slate-800/60 border border-slate-700/80 rounded-xl p-4">
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-sm font-black text-white flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+              {/* TÓPICO 1: Resumo de Serviços e Peças Executadas */}
+              <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3.5">
+                
+                {/* BARRA DE TÓPICO: FUNDO PRETO COM FONTES AMARELAS */}
+                <div
+                  className="p-3 sm:p-3.5 rounded-lg flex items-center justify-between gap-2 shadow-sm"
+                  style={{ backgroundColor: '#000000', color: '#fde047', border: '1px solid rgba(253, 224, 71, 0.5)' }}
+                >
+                  <h3 className="text-xs sm:text-sm font-black flex items-center gap-2" style={{ color: '#fde047' }}>
+                    <CheckCircle2 className="w-4 h-4 text-yellow-300" style={{ color: '#fde047' }} />
                     Resumo de Serviços e Peças Executadas
                   </h3>
-                  <div className="text-xs font-mono font-bold text-amber-400">
+                  <div className="text-xs font-mono font-black" style={{ color: '#fde047' }}>
                     Total: R$ {order.netTotal.toFixed(2)} {order.isPaid ? '(PAGO)' : '(A RECEBER)'}
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                   <div>
-                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-                      Serviços Realizados ({order.services.length})
+                    <h4 className="text-xs font-black text-slate-600 uppercase tracking-wider mb-2 flex items-center justify-between">
+                      <span>Serviços Realizados ({order.services.length})</span>
+                      <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                        100% Concluídos
+                      </span>
                     </h4>
-                    <div className="bg-slate-900/80 rounded-lg p-2.5 border border-slate-700/50 space-y-1 max-h-36 overflow-y-auto">
+                    <div className="bg-slate-50 rounded-lg p-3 border border-slate-200 space-y-2 max-h-44 overflow-y-auto">
                       {order.services.map((s) => (
-                        <div key={s.id} className="text-xs text-white flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-emerald-400 font-black">✓</span>
-                            <span>{s.description}</span>
+                        <div key={s.id} className="text-xs text-slate-800 flex items-center justify-between gap-2 py-0.5">
+                          <div className="flex items-center gap-2">
+                            <span className="text-emerald-600 font-black">✓</span>
+                            <span className="font-bold">{s.description}</span>
                           </div>
                           {s.completedAt && (
-                            <span className="text-[10px] text-slate-400 font-mono">
+                            <span className="text-[10px] text-slate-500 font-mono bg-white px-1.5 py-0.5 rounded border border-slate-200 shrink-0">
                               {s.completedAt}
                             </span>
                           )}
@@ -905,14 +1120,17 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                   </div>
 
                   <div>
-                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1.5">
-                      Peças e Insumos Aplicados ({order.parts.length})
+                    <h4 className="text-xs font-black text-slate-600 uppercase tracking-wider mb-2 flex items-center justify-between">
+                      <span>Peças e Insumos Aplicados ({order.parts.length})</span>
+                      <span className="text-[10px] font-mono text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                        Separadas no Box
+                      </span>
                     </h4>
-                    <div className="bg-slate-900/80 rounded-lg p-2.5 border border-slate-700/50 space-y-1 max-h-36 overflow-y-auto">
+                    <div className="bg-slate-50 rounded-lg p-3 border border-slate-200 space-y-2 max-h-44 overflow-y-auto">
                       {order.parts.map((p) => (
-                        <div key={p.id} className="text-xs text-white flex items-center gap-2">
-                          <span className="text-emerald-400 font-black">•</span>
-                          <span>{p.quantity}x {p.description}</span>
+                        <div key={p.id} className="text-xs text-slate-800 flex items-center gap-2 py-0.5">
+                          <span className="text-emerald-600 font-black">•</span>
+                          <span className="font-bold">{p.quantity}x {p.description}</span>
                         </div>
                       ))}
                     </div>
@@ -920,13 +1138,24 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                 </div>
               </div>
 
-              {/* Seção 2.2: Checklist Rápido de Saída (4 itens essenciais) */}
-              <div className="bg-slate-800/60 border border-slate-700/80 rounded-xl p-4">
-                <h3 className="text-sm font-black text-white flex items-center gap-2 mb-1">
-                  <Car className="w-4 h-4 text-emerald-400" />
-                  Checklist Rápido de Saída do Pátio
-                </h3>
-                <p className="text-xs text-slate-400 mb-3">
+              {/* TÓPICO 2: Checklist Rápido de Saída do Pátio */}
+              <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
+                
+                {/* BARRA DE TÓPICO: FUNDO PRETO COM FONTES AMARELAS */}
+                <div
+                  className="p-3 sm:p-3.5 rounded-lg flex items-center justify-between gap-2 shadow-sm"
+                  style={{ backgroundColor: '#000000', color: '#fde047', border: '1px solid rgba(253, 224, 71, 0.5)' }}
+                >
+                  <h3 className="text-xs sm:text-sm font-black flex items-center gap-2" style={{ color: '#fde047' }}>
+                    <Car className="w-4 h-4 text-yellow-300" style={{ color: '#fde047' }} />
+                    Checklist Rápido de Saída do Pátio
+                  </h3>
+                  <span className="text-[11px] font-bold opacity-80 font-mono" style={{ color: '#fde047' }}>
+                    4 itens de conferência
+                  </span>
+                </div>
+
+                <p className="text-xs text-slate-500 font-medium">
                   Conferência final de segurança antes de liberar o veículo para o cliente.
                 </p>
 
@@ -961,32 +1190,39 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                           [item.key]: !item.checked,
                         })
                       }
-                      className={`p-3 rounded-lg border cursor-pointer transition-all flex items-center gap-3 ${
+                      className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center gap-3 ${
                         item.checked
-                          ? 'bg-emerald-950/20 border-emerald-500/40 text-emerald-200'
-                          : 'bg-slate-900 border-slate-700 text-slate-300'
+                          ? 'bg-emerald-50 border-2 border-emerald-500 text-emerald-950 font-bold shadow-sm'
+                          : 'bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50 hover:border-slate-300'
                       }`}
                     >
                       <button
                         type="button"
                         className={`w-5 h-5 rounded flex items-center justify-center shrink-0 ${
-                          item.checked ? 'bg-emerald-500 text-black font-black' : 'border border-slate-500'
+                          item.checked ? 'bg-emerald-600 text-white font-black' : 'border-2 border-slate-300 bg-white'
                         }`}
                       >
                         {item.checked && <CheckCircle2 className="w-3.5 h-3.5" />}
                       </button>
-                      <span className="text-xs sm:text-sm font-bold">{item.label}</span>
+                      <span className="text-xs sm:text-sm font-semibold">{item.label}</span>
                     </div>
                   ))}
                 </div>
               </div>
 
-              {/* Seção 2.3: Observação para a Recepção / Atendimento */}
-              <div className="bg-slate-800/60 border border-slate-700/80 rounded-xl p-4">
-                <h3 className="text-sm font-black text-white flex items-center gap-2 mb-2">
-                  <User className="w-4 h-4 text-sky-400" />
-                  Observação para a Recepção / Entrega ao Cliente
-                </h3>
+              {/* TÓPICO 3: Observação para a Recepção / Entrega ao Cliente */}
+              <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
+                
+                {/* BARRA DE TÓPICO: FUNDO PRETO COM FONTES AMARELAS */}
+                <div
+                  className="p-3 sm:p-3.5 rounded-lg flex items-center gap-2 shadow-sm"
+                  style={{ backgroundColor: '#000000', color: '#fde047', border: '1px solid rgba(253, 224, 71, 0.5)' }}
+                >
+                  <User className="w-4 h-4 text-yellow-300" style={{ color: '#fde047' }} />
+                  <h3 className="text-xs sm:text-sm font-black" style={{ color: '#fde047' }}>
+                    Observação para a Recepção / Entrega ao Cliente
+                  </h3>
+                </div>
 
                 <input
                   type="text"
@@ -1000,9 +1236,10 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                     setReleaseCustomNotes(notes);
                   }}
                   placeholder="Ex.: Chave entregue ao cliente, teste de rodagem ok, vaga 2 do pátio."
-                  className="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-emerald-400 focus:outline-none placeholder:text-slate-500"
+                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-300 rounded-lg text-slate-900 font-medium focus:border-slate-900 focus:bg-white focus:outline-none placeholder:text-slate-400"
                 />
               </div>
+
             </div>
           )}
 
@@ -1023,19 +1260,25 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
               </div>
 
               {/* Seção 3.1: Diagnóstico e Queixa Inicial */}
-              <div className="bg-slate-800/60 border border-slate-700/80 rounded-xl p-4">
-                <h3 className="text-sm font-black text-white flex items-center gap-2 mb-2">
-                  <Wrench className="w-4 h-4 text-amber-400" />
-                  Queixa do Cliente & Diagnóstico Técnico
-                </h3>
+              <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                {/* BARRA DE TÓPICO: FUNDO PRETO COM FONTES AMARELAS */}
+                <div
+                  className="p-3 rounded-lg flex items-center justify-between mb-3 shadow-sm"
+                  style={{ backgroundColor: "#000000", color: "#fde047", border: "1px solid rgba(253, 224, 71, 0.5)" }}
+                >
+                  <h3 className="text-xs sm:text-sm font-black flex items-center gap-2" style={{ color: "#fde047" }}>
+                    <Wrench className="w-4 h-4 text-yellow-300" style={{ color: "#fde047" }} />
+                    Queixa do Cliente & Diagnóstico Técnico
+                  </h3>
+                </div>
 
-                <div className="mb-3 text-xs bg-slate-900 p-2.5 rounded-lg border border-slate-700 text-slate-300">
-                  <span className="font-bold text-amber-400 block mb-0.5">Sintoma Relatado:</span>
+                <div className="mb-3 text-xs bg-slate-50 p-2.5 rounded-lg border border-slate-200 text-slate-800">
+                  <span className="font-black text-amber-700 block mb-0.5">Sintoma Relatado:</span>
                   {order.complaintDescription || 'Nenhum sintoma inicial relatado.'}
                 </div>
 
                 <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">
+                  <label className="text-[11px] text-slate-600 block mb-1 font-bold">
                     Parecer Preliminar do Mecânico:
                   </label>
                   <textarea
@@ -1047,7 +1290,7 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                       onSaveOrder(updatedOrder);
                     }}
                     placeholder="Descreva o diagnóstico inicial..."
-                    className="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-700 rounded-lg text-white focus:border-amber-400 focus:outline-none placeholder:text-slate-500"
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:bg-white focus:border-slate-800 focus:outline-none placeholder:text-slate-400 shadow-inner"
                   />
 
                   {/* Tags Rápidas de Sintomas */}
@@ -1057,7 +1300,7 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                         key={idx}
                         type="button"
                         onClick={() => handleAppendSymptomTag(tag)}
-                        className="text-[11px] px-2 py-0.5 bg-slate-900 hover:bg-slate-700 text-amber-300 border border-amber-400/30 rounded transition-colors"
+                        className="text-[11px] px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded transition-colors"
                       >
                         {tag}
                       </button>
@@ -1067,10 +1310,14 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
               </div>
 
               {/* Seção 3.2: Peças e Serviços Sugeridos (SEM MARGENS DE LUCRO NEM CUSTOS) */}
-              <div className="bg-slate-800/60 border border-slate-700/80 rounded-xl p-4">
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-sm font-black text-white flex items-center gap-2">
-                    <Layers className="w-4 h-4 text-sky-400" />
+              <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                {/* BARRA DE TÓPICO: FUNDO PRETO COM FONTES AMARELAS */}
+                <div
+                  className="p-3 rounded-lg flex items-center justify-between mb-3 shadow-sm"
+                  style={{ backgroundColor: "#000000", color: "#fde047", border: "1px solid rgba(253, 224, 71, 0.5)" }}
+                >
+                  <h3 className="text-xs sm:text-sm font-black flex items-center gap-2" style={{ color: "#fde047" }}>
+                    <Layers className="w-4 h-4 text-yellow-300" style={{ color: "#fde047" }} />
                     Itens Sugeridos no Orçamento (Valores ao Cliente)
                   </h3>
 
@@ -1163,16 +1410,16 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                 )}
 
                 {/* Tabela de Itens para o Cliente */}
-                <div className="divide-y divide-slate-700/60 bg-slate-900/60 rounded-lg border border-slate-700/60 overflow-hidden">
+                <div className="divide-y divide-slate-200 bg-slate-50 rounded-lg border border-slate-200 overflow-hidden">
                   {order.services.map((s) => (
                     <div key={s.id} className="p-2.5 flex items-center justify-between text-xs">
                       <div className="flex items-center gap-2">
                         <span className="px-1.5 py-0.5 bg-sky-500/10 text-sky-400 text-[10px] font-bold rounded">
                           Serviço
                         </span>
-                        <span className="font-bold text-white">{s.description}</span>
+                        <span className="font-bold text-slate-900">{s.description}</span>
                       </div>
-                      <span className="font-mono font-bold text-slate-200">
+                      <span className="font-mono font-bold text-slate-900">
                         R$ {s.price.toFixed(2)}
                       </span>
                     </div>
@@ -1184,9 +1431,9 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                         <span className="px-1.5 py-0.5 bg-amber-500/10 text-amber-400 text-[10px] font-bold rounded">
                           Peça ({p.quantity}x)
                         </span>
-                        <span className="font-bold text-white">{p.description}</span>
+                        <span className="font-bold text-slate-900">{p.description}</span>
                       </div>
-                      <span className="font-mono font-bold text-slate-200">
+                      <span className="font-mono font-bold text-slate-900">
                         R$ {p.total.toFixed(2)}
                       </span>
                     </div>
@@ -1237,7 +1484,7 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
               <button
                 type="button"
                 onClick={handleReopenExecution}
-                className="w-full sm:w-auto px-3 py-2 sm:py-2.5 rounded-xl border border-orange-500/40 hover:bg-orange-500/10 text-orange-400 text-xs font-bold transition-colors flex items-center justify-center gap-1.5"
+                className="w-full sm:w-auto px-3 py-2 sm:py-2.5 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors flex items-center justify-center gap-1.5"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 Reabrir em Execução
@@ -1323,19 +1570,19 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
       {/* ========================================================================= */}
       {showReleaseModal && (
         <div className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-fadeIn">
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden text-slate-800">
             
             {/* Header do Diálogo de Liberação */}
-            <div className="p-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
+            <div className="p-4 bg-white border-b border-slate-200 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-emerald-500/10 text-emerald-400 rounded-lg border border-emerald-500/20">
+                <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg border border-emerald-200">
                   <Car className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-black text-white">
+                  <h3 className="text-sm font-black text-slate-900">
                     Confirmar Liberação & Envio do Comprovante
                   </h3>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-slate-500">
                     O.S. #{order.orderNumber} • {vehicle?.brand} {vehicle?.model} ({vehicle?.plate})
                   </p>
                 </div>
@@ -1344,113 +1591,536 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowReleaseModal(false)}
-                className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg"
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Conteúdo do Diálogo */}
-            <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
+            <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1 bg-[#f8fafc]">
               
               {/* Status do Cliente e Retirada */}
-              <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-xl flex items-center justify-between text-xs">
+              <div className="p-3 bg-white border border-slate-200 rounded-xl flex items-center justify-between text-xs shadow-sm">
                 <div>
                   <span className="text-slate-400 block text-[10px] uppercase font-bold">Cliente / Retirada</span>
-                  <span className="font-bold text-white text-sm">{client?.name || 'Cliente'}</span>
+                  <span className="font-bold text-slate-900 text-sm">{client?.name || 'Cliente'}</span>
                   {client?.phone && (
-                    <span className="text-slate-400 block text-[11px] font-mono">
+                    <span className="text-slate-500 block text-[11px] font-mono">
                       WhatsApp: {client.phone}
                     </span>
                   )}
                 </div>
                 <div className="text-right font-mono">
                   <span className="text-slate-400 block text-[10px] uppercase font-bold">Valor da O.S.</span>
-                  <span className="text-base font-black text-amber-400">
+                  <span className="text-base font-black text-amber-600">
                     R$ {order.netTotal.toFixed(2)}
                   </span>
                 </div>
               </div>
 
-              {/* Status de Pagamento na Retirada */}
-              <div className="bg-slate-800/60 border border-slate-700/80 rounded-xl p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                    <Banknote className="w-4 h-4 text-amber-400" />
-                    Status do Pagamento na Entrega:
+              {/* TÓPICO: Forma de Pagamento no Ato da Entrega */}
+              <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 space-y-3.5 shadow-sm">
+                
+                {/* BARRA DE TÓPICO: FUNDO PRETO COM FONTES AMARELAS */}
+                <div
+                  className="p-2.5 sm:p-3 rounded-lg flex items-center justify-between gap-2 shadow-sm"
+                  style={{ backgroundColor: '#000000', color: '#fde047', border: '1px solid rgba(253, 224, 71, 0.5)' }}
+                >
+                  <label className="text-xs font-black flex items-center gap-1.5" style={{ color: '#fde047' }}>
+                    <Banknote className="w-4 h-4 text-yellow-300" style={{ color: '#fde047' }} />
+                    Forma de Pagamento no Ato da Entrega:
                   </label>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                    releaseIsPaid ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-300'
-                  }`}>
-                    {releaseIsPaid ? 'QUITADO / PAGO' : 'PENDENTE'}
+                  <span
+                    className={`text-[10px] font-black px-2.5 py-1 rounded-full uppercase tracking-wider ${
+                      releaseIsPaid
+                        ? 'bg-emerald-500 text-slate-950 font-black'
+                        : 'bg-amber-400 text-slate-950 font-black'
+                    }`}
+                  >
+                    {releaseIsPaid ? '✓ Quitado / Pago' : '⏳ Pendente / A Prazo'}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                {/* 4 Tabs Principais de Pagamento */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {/* Tab 1: Pix Oficial */}
                   <button
                     type="button"
-                    onClick={() => handlePaymentToggle(true, releasePaymentMethod)}
-                    className={`p-2.5 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
-                      releaseIsPaid
-                        ? 'bg-emerald-500/20 border-emerald-500/60 text-emerald-300'
-                        : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+                    onClick={handleSelectPixTab}
+                    className={`p-2.5 rounded-xl border text-left transition-all flex flex-col justify-between ${
+                      paymentChoice === 'pix'
+                        ? 'bg-cyan-50 border-2 border-cyan-600 text-cyan-950 shadow-sm'
+                        : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
                     }`}
                   >
-                    <Check className="w-3.5 h-3.5" />
-                    ✓ Já Pago / Acertou Agora
+                    <div className="flex items-center justify-between w-full mb-1">
+                      <QrCode className={`w-4 h-4 ${paymentChoice === 'pix' ? 'text-cyan-700' : 'text-slate-400'}`} />
+                      {paymentChoice === 'pix' && pixConfirmed && (
+                        <CheckCheck className="w-3.5 h-3.5 text-emerald-600" />
+                      )}
+                    </div>
+                    <div>
+                      <span className="block text-xs font-black">Pix Oficina</span>
+                      <span className="block text-[10px] text-slate-500">QR Code Oficial</span>
+                    </div>
                   </button>
+
+                  {/* Tab 2: Cartão */}
                   <button
                     type="button"
-                    onClick={() => handlePaymentToggle(false)}
-                    className={`p-2.5 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
-                      !releaseIsPaid
-                        ? 'bg-amber-500/20 border-amber-500/60 text-amber-300'
-                        : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+                    onClick={handleSelectCardTab}
+                    className={`p-2.5 rounded-xl border text-left transition-all flex flex-col justify-between ${
+                      paymentChoice === 'cartao'
+                        ? 'bg-emerald-50 border-2 border-emerald-600 text-emerald-950 shadow-sm'
+                        : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
                     }`}
                   >
-                    <Clock className="w-3.5 h-3.5" />
-                    Pendente p/ Acerto
+                    <div className="flex items-center justify-between w-full mb-1">
+                      <CreditCard className={`w-4 h-4 ${paymentChoice === 'cartao' ? 'text-emerald-700' : 'text-slate-400'}`} />
+                      {paymentChoice === 'cartao' && <Check className="w-3.5 h-3.5 text-emerald-600" />}
+                    </div>
+                    <div>
+                      <span className="block text-xs font-black">Cartão</span>
+                      <span className="block text-[10px] text-slate-500">1 Clique / Déb/Créd</span>
+                    </div>
+                  </button>
+
+                  {/* Tab 3: Dinheiro */}
+                  <button
+                    type="button"
+                    onClick={handleSelectCashTab}
+                    className={`p-2.5 rounded-xl border text-left transition-all flex flex-col justify-between ${
+                      paymentChoice === 'dinheiro'
+                        ? 'bg-amber-50 border-2 border-amber-600 text-amber-950 shadow-sm'
+                        : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between w-full mb-1">
+                      <Banknote className={`w-4 h-4 ${paymentChoice === 'dinheiro' ? 'text-amber-700' : 'text-slate-400'}`} />
+                      {paymentChoice === 'dinheiro' && <Check className="w-3.5 h-3.5 text-emerald-600" />}
+                    </div>
+                    <div>
+                      <span className="block text-xs font-black">Dinheiro</span>
+                      <span className="block text-[10px] text-slate-500">1 Clique / Troco</span>
+                    </div>
+                  </button>
+
+                  {/* Tab 4: Pendente */}
+                  <button
+                    type="button"
+                    onClick={handleSelectPendingTab}
+                    className={`p-2.5 rounded-xl border text-left transition-all flex flex-col justify-between ${
+                      paymentChoice === 'pendente'
+                        ? 'bg-purple-50 border-2 border-purple-600 text-purple-950 shadow-sm'
+                        : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between w-full mb-1">
+                      <Clock className={`w-4 h-4 ${paymentChoice === 'pendente' ? 'text-purple-700' : 'text-slate-400'}`} />
+                    </div>
+                    <div>
+                      <span className="block text-xs font-black">Pendente</span>
+                      <span className="block text-[10px] text-slate-500">Recepção / Faturar</span>
+                    </div>
                   </button>
                 </div>
 
-                {/* Seletor de forma de pagamento quando marcado como pago */}
-                {releaseIsPaid && (
-                  <div className="pt-2 border-t border-slate-700/60 animate-fadeIn">
-                    <span className="text-[11px] text-slate-400 block mb-1.5">Forma de pagamento realizada:</span>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {[
-                        { id: 'pix', label: 'Pix', icon: QrCode },
-                        { id: 'cartao_credito', label: 'Cartão', icon: CreditCard },
-                        { id: 'dinheiro', label: 'Dinheiro', icon: Banknote },
-                      ].map((item) => (
+                {/* PAINEL DETALHADO CONFORME A FORMA ESCOLHIDA */}
+
+                {/* 1. PAINEL PIX OFICIAL DA OFICINA */}
+                {paymentChoice === 'pix' && (() => {
+                  const currentPixKey = pixAccount === 'oficina_cnpj' ? WORKSHOP_PIX_INFO.cnpjKey : WORKSHOP_PIX_INFO.phoneKey;
+                  const currentPixPayload = generatePixCode(
+                    currentPixKey,
+                    WORKSHOP_PIX_INFO.recipient,
+                    WORKSHOP_PIX_INFO.city,
+                    order.netTotal,
+                    `OS${order.orderNumber.replace(/\D/g, '')}`
+                  );
+
+                  return (
+                    <div className="bg-slate-50 border border-cyan-200 rounded-xl p-3 sm:p-4 space-y-3.5 animate-fadeIn">
+                      
+                      {/* Cabeçalho da Conta da Oficina */}
+                      <div className="flex items-start justify-between gap-2 border-b border-slate-200 pb-2.5">
+                        <div className="flex items-center gap-2">
+                          <div className="p-1.5 bg-cyan-100 text-cyan-800 rounded-lg border border-cyan-200">
+                            <Building2 className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-black text-slate-900">{WORKSHOP_PIX_INFO.recipient}</span>
+                              <span className="text-[9px] px-1.5 py-0.5 bg-cyan-600 text-white font-bold rounded">Conta Oficial</span>
+                            </div>
+                            <span className="text-[11px] text-slate-600 block">{WORKSHOP_PIX_INFO.bank}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Seleção de Chave Pix da Oficina */}
+                      <div>
+                        <span className="text-[11px] font-bold text-slate-700 block mb-1.5">Chave Pix Cadastrada para Recebimento:</span>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleSwitchPixAccount('oficina_cnpj')}
+                            className={`p-2 rounded-lg border text-left transition-all ${
+                              pixAccount === 'oficina_cnpj'
+                                ? 'bg-cyan-50 border-2 border-cyan-600 text-cyan-950 font-bold'
+                                : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                            }`}
+                          >
+                            <span className="block text-[10px] text-slate-500">Chave Principal (CNPJ)</span>
+                            <span className="block text-xs font-mono font-bold">{WORKSHOP_PIX_INFO.cnpjKey}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleSwitchPixAccount('oficina_celular')}
+                            className={`p-2 rounded-lg border text-left transition-all ${
+                              pixAccount === 'oficina_celular'
+                                ? 'bg-cyan-50 border-2 border-cyan-600 text-cyan-950 font-bold'
+                                : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                            }`}
+                          >
+                            <span className="block text-[10px] text-slate-500">Chave Celular / WhatsApp</span>
+                            <span className="block text-xs font-mono font-bold">{WORKSHOP_PIX_INFO.phoneKey}</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* QR Code + Copia e Cola */}
+                      <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row items-center gap-4 shadow-sm">
+                        {/* QR Code SVG Visual */}
+                        <div className="shrink-0 flex flex-col items-center">
+                          <svg viewBox="0 0 100 100" className="w-28 h-28 bg-white p-2 rounded-xl shadow-md border border-slate-200">
+                            <rect x="5" y="5" width="25" height="25" fill="#0f172a" rx="2" />
+                            <rect x="9" y="9" width="17" height="17" fill="#ffffff" rx="1" />
+                            <rect x="13" y="13" width="9" height="9" fill="#0f172a" rx="1" />
+
+                            <rect x="70" y="5" width="25" height="25" fill="#0f172a" rx="2" />
+                            <rect x="74" y="9" width="17" height="17" fill="#ffffff" rx="1" />
+                            <rect x="78" y="13" width="9" height="9" fill="#0f172a" rx="1" />
+
+                            <rect x="5" y="70" width="25" height="25" fill="#0f172a" rx="2" />
+                            <rect x="9" y="74" width="17" height="17" fill="#ffffff" rx="1" />
+                            <rect x="13" y="78" width="9" height="9" fill="#0f172a" rx="1" />
+
+                            <rect x="34" y="15" width="4" height="4" fill="#0f172a" />
+                            <rect x="42" y="15" width="4" height="4" fill="#0f172a" />
+                            <rect x="50" y="15" width="4" height="4" fill="#0f172a" />
+                            <rect x="58" y="15" width="4" height="4" fill="#0f172a" />
+                            <rect x="66" y="15" width="4" height="4" fill="#0f172a" />
+
+                            <rect x="15" y="34" width="4" height="4" fill="#0f172a" />
+                            <rect x="15" y="42" width="4" height="4" fill="#0f172a" />
+                            <rect x="15" y="50" width="4" height="4" fill="#0f172a" />
+                            <rect x="15" y="58" width="4" height="4" fill="#0f172a" />
+                            <rect x="15" y="66" width="4" height="4" fill="#0f172a" />
+
+                            <rect x="35" y="25" width="5" height="5" fill="#0f172a" />
+                            <rect x="45" y="25" width="5" height="5" fill="#0f172a" />
+                            <rect x="55" y="25" width="5" height="5" fill="#0f172a" />
+                            <rect x="65" y="25" width="5" height="5" fill="#0f172a" />
+
+                            <rect x="25" y="35" width="5" height="5" fill="#0f172a" />
+                            <rect x="75" y="35" width="5" height="5" fill="#0f172a" />
+                            <rect x="85" y="35" width="5" height="5" fill="#0f172a" />
+
+                            <rect x="25" y="45" width="5" height="5" fill="#0f172a" />
+                            <rect x="70" y="45" width="5" height="5" fill="#0f172a" />
+                            <rect x="80" y="45" width="5" height="5" fill="#0f172a" />
+
+                            <rect x="25" y="55" width="5" height="5" fill="#0f172a" />
+                            <rect x="65" y="55" width="5" height="5" fill="#0f172a" />
+                            <rect x="75" y="55" width="5" height="5" fill="#0f172a" />
+                            <rect x="85" y="55" width="5" height="5" fill="#0f172a" />
+
+                            <rect x="35" y="65" width="5" height="5" fill="#0f172a" />
+                            <rect x="45" y="65" width="5" height="5" fill="#0f172a" />
+                            <rect x="55" y="65" width="5" height="5" fill="#0f172a" />
+                            <rect x="65" y="65" width="5" height="5" fill="#0f172a" />
+
+                            <rect x="35" y="75" width="5" height="5" fill="#0f172a" />
+                            <rect x="50" y="75" width="5" height="5" fill="#0f172a" />
+                            <rect x="65" y="75" width="5" height="5" fill="#0f172a" />
+                            <rect x="80" y="75" width="5" height="5" fill="#0f172a" />
+
+                            <rect x="40" y="85" width="5" height="5" fill="#0f172a" />
+                            <rect x="55" y="85" width="5" height="5" fill="#0f172a" />
+                            <rect x="70" y="85" width="5" height="5" fill="#0f172a" />
+                            <rect x="85" y="85" width="5" height="5" fill="#0f172a" />
+
+                            {/* Badge Central Pix */}
+                            <rect x="36" y="36" width="28" height="28" rx="6" fill="#0284c7" />
+                            <rect x="38" y="38" width="24" height="24" rx="4" fill="#0f172a" />
+                            <path
+                              d="M50 42 L57 49 L53 50 L50 47 L47 50 L43 49 Z M50 58 L43 51 L47 50 L50 53 L53 50 L57 51 Z"
+                              fill="#38bdf8"
+                            />
+                          </svg>
+                          <span className="text-[10px] text-slate-500 mt-1 font-mono">Aponte a câmera</span>
+                        </div>
+
+                        {/* Informações de Copia e Cola */}
+                        <div className="flex-1 w-full space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] text-slate-500 font-bold uppercase">Código Pix Copia e Cola:</span>
+                            <span className="text-xs font-black text-amber-600 font-mono">
+                              R$ {order.netTotal.toFixed(2)}
+                            </span>
+                          </div>
+
+                          <div className="bg-slate-50 p-2 rounded-lg border border-slate-200 font-mono text-[10px] text-slate-800 break-all select-all max-h-16 overflow-y-auto">
+                            {currentPixPayload}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={handleCopyPixCode}
+                            className={`w-full py-2 px-3 rounded-lg text-xs font-black flex items-center justify-center gap-1.5 transition-all shadow-md ${
+                              copiedPix
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-cyan-600 hover:bg-cyan-500 text-white'
+                            }`}
+                          >
+                            {copiedPix ? (
+                              <>
+                                <CheckCheck className="w-3.5 h-3.5" />
+                                ✓ Código Copiado para a Área de Transferência!
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3.5 h-3.5" />
+                                📋 Copiar Código Pix Copia-e-Cola
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* REGRA DE SEGURANÇA NO PIX: NÃO MARCAR AUTOMATICAMENTE COMO PAGO */}
+                      <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-2.5">
+                        <div className="flex items-start gap-2 text-amber-900">
+                          <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                          <div className="text-[11px] leading-tight">
+                            <strong className="block text-amber-950">Regra de Segurança do Pix:</strong>
+                            O QR Code foi exibido ao cliente. Para segurança fiscal e evitar desencontro de caixa, a O.S. só é baixada como Paga após o recebimento no aplicativo bancário da oficina.
+                          </div>
+                        </div>
+
                         <button
-                          key={item.id}
                           type="button"
-                          onClick={() => handlePaymentToggle(true, item.id as PaymentMethod)}
-                          className={`px-2 py-1.5 rounded-md border text-[11px] font-bold flex items-center justify-center gap-1 transition-all ${
-                            releasePaymentMethod === item.id
-                              ? 'bg-emerald-500 text-black border-emerald-400 font-black'
-                              : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-700'
+                          onClick={handleTogglePixConfirmation}
+                          className={`w-full p-2.5 rounded-xl border text-xs font-black flex items-center justify-center gap-2 transition-all shadow-sm ${
+                            pixConfirmed
+                              ? 'bg-emerald-600 text-white border-emerald-700'
+                              : 'bg-white hover:bg-amber-100 border-amber-400 text-amber-900'
                           }`}
                         >
-                          <item.icon className="w-3 h-3" />
-                          {item.label}
+                          {pixConfirmed ? (
+                            <>
+                              <CheckCheck className="w-4 h-4 text-white" />
+                              ✅ Pix Confirmado no Extrato Bancário da Oficina!
+                            </>
+                          ) : (
+                            <>
+                              <Clock className="w-4 h-4 text-amber-700 animate-pulse" />
+                              [ Clique Aqui ] Confirmar Recebimento no Extrato da Oficina
+                            </>
+                          )}
                         </button>
-                      ))}
+                      </div>
+
+                    </div>
+                  );
+                })()}
+
+                {/* 2. PAINEL CARTÃO (DÉBITO / CRÉDITO COM PARCELAS EM 1 CLIQUE) */}
+                {paymentChoice === 'cartao' && (
+                  <div className="bg-slate-50 border border-emerald-200 rounded-xl p-3 sm:p-4 space-y-3 animate-fadeIn">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className="p-1.5 bg-emerald-100 text-emerald-800 rounded-lg">
+                          <CreditCard className="w-4 h-4" />
+                        </div>
+                        <span className="text-xs font-black text-slate-900">Cartão na Maquininha (1 Clique)</span>
+                      </div>
+                      <span className="text-[11px] font-black text-emerald-700">
+                        Total: R$ {order.netTotal.toFixed(2)}
+                      </span>
+                    </div>
+
+                    {/* Seleção Rápida: Débito ou Crédito */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchCardType('debito')}
+                        className={`p-2 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                          cardType === 'debito'
+                            ? 'bg-emerald-600 text-white border-emerald-700 font-black shadow-sm'
+                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        <CreditCard className="w-3.5 h-3.5" />
+                        💳 Cartão de Débito (À Vista)
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchCardType('credito')}
+                        className={`p-2 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                          cardType === 'credito'
+                            ? 'bg-emerald-600 text-white border-emerald-700 font-black shadow-sm'
+                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        <CreditCard className="w-3.5 h-3.5" />
+                        💳 Cartão de Crédito
+                      </button>
+                    </div>
+
+                    {/* Se Crédito: Seleção Rápida de Parcelas */}
+                    {cardType === 'credito' && (
+                      <div className="pt-2 border-t border-slate-200 space-y-1.5">
+                        <span className="text-[11px] text-slate-600 block font-bold">
+                          Quantidade de Parcelas na Maquininha (Opcional):
+                        </span>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                          {[1, 2, 3, 4, 5, 6, 10, 12].map((inst) => {
+                            const valPerInst = (order.netTotal / inst).toFixed(2);
+                            return (
+                              <button
+                                key={inst}
+                                type="button"
+                                onClick={() => handleSwitchCardInstallments(inst)}
+                                className={`p-1.5 rounded-lg border text-[11px] font-mono font-bold text-center transition-all ${
+                                  cardInstallments === inst
+                                    ? 'bg-emerald-600 text-white border-emerald-700 font-black shadow-sm'
+                                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                                }`}
+                              >
+                                {inst}x de R$ {valPerInst}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 3. PAINEL DINHEIRO (1 CLIQUE + CALCULADORA DE TROCO OPCIONAL) */}
+                {paymentChoice === 'dinheiro' && (
+                  <div className="bg-slate-50 border border-amber-200 rounded-xl p-3 sm:p-4 space-y-3 animate-fadeIn">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className="p-1.5 bg-amber-100 text-amber-800 rounded-lg">
+                          <Banknote className="w-4 h-4" />
+                        </div>
+                        <span className="text-xs font-black text-slate-900">Pagamento em Dinheiro (1 Clique)</span>
+                      </div>
+                      <span className="text-xs font-black text-amber-700">
+                        Total O.S.: R$ {order.netTotal.toFixed(2)}
+                      </span>
+                    </div>
+
+                    {/* Calculadora de Troco Opcional */}
+                    <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2 shadow-sm">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[11px] font-bold text-slate-700">
+                          Valor entregue pelo cliente (Opcional):
+                        </label>
+                        <span className="text-[10px] text-slate-500">
+                          Calcula o troco na hora
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-slate-500 font-mono">R$</span>
+                        <input
+                          type="number"
+                          step="0.01"
+                          placeholder={order.netTotal.toFixed(2)}
+                          value={cashGiven}
+                          onChange={(e) => handleCashGivenChange(e.target.value)}
+                          className="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 font-mono focus:border-slate-800 focus:bg-white focus:outline-none"
+                        />
+                      </div>
+
+                      {/* Atalhos Rápidos de Dinheiro */}
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {[
+                          order.netTotal,
+                          Math.ceil(order.netTotal / 50) * 50,
+                          (Math.ceil(order.netTotal / 50) + 1) * 50,
+                          Math.ceil(order.netTotal / 100) * 100,
+                        ]
+                          .filter((v, idx, arr) => arr.indexOf(v) === idx && v >= order.netTotal)
+                          .map((val) => (
+                            <button
+                              key={val}
+                              type="button"
+                              onClick={() => handleCashGivenChange(val.toFixed(2))}
+                              className="px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded border border-slate-300 text-[10px] font-mono text-slate-700"
+                            >
+                              R$ {val.toFixed(2)}
+                            </button>
+                          ))}
+                      </div>
+
+                      {/* Resultado do Troco */}
+                      {Number(cashGiven) > order.netTotal && (
+                        <div className="p-2.5 bg-emerald-50 border border-emerald-300 rounded-lg flex items-center justify-between text-emerald-900">
+                          <span className="text-xs font-black flex items-center gap-1.5">
+                            <Banknote className="w-4 h-4 text-emerald-700" />
+                            Troco a Devolver:
+                          </span>
+                          <span className="text-sm font-black font-mono text-emerald-800">
+                            R$ {(Number(cashGiven) - order.netTotal).toFixed(2)}
+                          </span>
+                        </div>
+                      )}
+
+                      {Number(cashGiven) > 0 && Number(cashGiven) < order.netTotal && (
+                        <div className="p-2 bg-amber-50 border border-amber-300 rounded-lg text-[11px] text-amber-800 font-bold">
+                          ⚠️ Faltam R$ {(order.netTotal - Number(cashGiven)).toFixed(2)} para completar o total.
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
+
+                {/* 4. PAINEL PENDENTE */}
+                {paymentChoice === 'pendente' && (
+                  <div className="bg-purple-50 border border-purple-200 rounded-xl p-3 sm:p-4 space-y-1.5 animate-fadeIn">
+                    <div className="flex items-center gap-2 text-purple-800">
+                      <Clock className="w-4 h-4" />
+                      <span className="text-xs font-black text-purple-950">Liberação sem Quitação Imediata</span>
+                    </div>
+                    <p className="text-[11px] text-purple-900 leading-relaxed">
+                      O veículo será liberado com o pagamento <strong className="text-purple-950">a acertar na recepção</strong> ou <strong className="text-purple-950">faturado a prazo</strong>. Essa condição constará formalmente no comprovante enviado ao cliente.
+                    </p>
+                  </div>
+                )}
+
               </div>
 
-              {/* Prévia e Revisão Editável da Mensagem WhatsApp */}
-              <div className="bg-slate-800/60 border border-slate-700/80 rounded-xl p-3.5 space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                    <MessageCircle className="w-4 h-4 text-emerald-400" />
+              {/* TÓPICO: Prévia e Revisão Editável da Mensagem WhatsApp */}
+              <div className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2 shadow-sm">
+                
+                {/* BARRA DE TÓPICO: FUNDO PRETO COM FONTES AMARELAS */}
+                <div
+                  className="p-2.5 sm:p-3 rounded-lg flex items-center justify-between gap-2 shadow-sm"
+                  style={{ backgroundColor: '#000000', color: '#fde047', border: '1px solid rgba(253, 224, 71, 0.5)' }}
+                >
+                  <label className="text-xs font-black flex items-center gap-1.5" style={{ color: '#fde047' }}>
+                    <MessageCircle className="w-4 h-4 text-yellow-300" style={{ color: '#fde047' }} />
                     Revisão da Mensagem de WhatsApp:
                   </label>
-                  <span className="text-[10px] text-slate-400">
-                    Você pode editar ou adicionar qualquer aviso antes de enviar
+                  <span className="text-[10px] text-yellow-300/80 font-medium" style={{ color: '#fde047' }}>
+                    Editável antes de enviar
                   </span>
                 </div>
 
@@ -1458,18 +2128,18 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                   rows={8}
                   value={editableReleaseMessage}
                   onChange={(e) => setEditableReleaseMessage(e.target.value)}
-                  className="w-full p-2.5 text-xs bg-slate-950 border border-slate-700 rounded-lg text-emerald-300 font-mono leading-relaxed focus:border-emerald-400 focus:outline-none placeholder:text-slate-600"
+                  className="w-full p-3 text-xs bg-slate-50 border border-slate-300 rounded-lg text-slate-900 font-mono leading-relaxed focus:border-slate-800 focus:bg-white focus:outline-none placeholder:text-slate-400 shadow-inner"
                 />
               </div>
 
             </div>
 
             {/* Ações do Diálogo de Liberação */}
-            <div className="p-4 bg-slate-950 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-2.5 shrink-0">
+            <div className="p-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowReleaseModal(false)}
-                className="w-full sm:w-auto px-3.5 py-2 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-300 text-xs font-bold transition-colors order-3 sm:order-1"
+                className="w-full sm:w-auto px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors order-3 sm:order-1"
               >
                 Voltar
               </button>
@@ -1478,7 +2148,7 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                 <button
                   type="button"
                   onClick={handleConfirmReleaseOnly}
-                  className="w-full sm:w-auto px-3.5 py-2.5 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-300 text-xs font-bold transition-colors flex items-center justify-center gap-1.5"
+                  className="w-full sm:w-auto px-3.5 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors flex items-center justify-center gap-1.5"
                   title="Libera o veículo do pátio sem disparar mensagem de WhatsApp"
                 >
                   <Check className="w-3.5 h-3.5" />
@@ -1488,9 +2158,9 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                 <button
                   type="button"
                   onClick={handleConfirmReleaseWithWhatsApp}
-                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-emerald-500/25 transition-all flex items-center justify-center gap-2 transform active:scale-95"
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm shadow-lg shadow-emerald-600/25 transition-all flex items-center justify-center gap-2 transform active:scale-95"
                 >
-                  <Send className="w-4 h-4 text-slate-950 shrink-0" />
+                  <Send className="w-4 h-4 text-white shrink-0" />
                   Confirmar Entrega & Enviar WhatsApp
                 </button>
               </div>

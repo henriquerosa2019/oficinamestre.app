@@ -160,6 +160,14 @@ Estamos te aguardando! Se precisar combinar um horário especial de retirada, é
       customNotes?: string;
       isPaidOverride?: boolean;
       paymentMethodOverride?: string;
+      paymentDetails?: {
+        cardType?: 'debito' | 'credito';
+        installments?: number;
+        cashGiven?: number;
+        change?: number;
+        pixConfirmed?: boolean;
+        accountName?: string;
+      };
     }
   ): string {
     const clientFirstName = client.name.split(' ')[0];
@@ -181,12 +189,30 @@ Estamos te aguardando! Se precisar combinar um horário especial de retirada, é
       ? order.parts.map((p) => `  • ${p.quantity}x ${p.description}`).join('\n')
       : '  • Peças e insumos fornecidos conforme avaliação';
 
-    // Status Financeiro
+    // Status Financeiro conforme regra de negócio
     const isPaid = options?.isPaidOverride !== undefined ? options.isPaidOverride : order.isPaid;
     const paymentMethod = options?.paymentMethodOverride || order.paymentMethod;
-    const paymentStatusText = isPaid
-      ? `✅ *Status:* PAGO ${paymentMethod ? `(via ${paymentMethod.toUpperCase()})` : ''}`
-      : '⏳ *Status:* PENDENTE PARA ACERTO NA RECEPÇÃO';
+    const pd = options?.paymentDetails;
+
+    let paymentStatusText = '';
+    if (isPaid) {
+      if (paymentMethod === 'pix') {
+        const acc = pd?.accountName || 'Oficina do Rico';
+        paymentStatusText = `✅ *Status:* Pagamento confirmado via PIX (Conta Oficial: ${acc}) no ato da entrega. Comprovante em anexo.`;
+      } else if (paymentMethod === 'cartao_debito' || pd?.cardType === 'debito') {
+        paymentStatusText = '✅ *Status:* Pagamento confirmado via CARTÃO DE DÉBITO no ato da entrega. Comprovante em anexo.';
+      } else if (paymentMethod === 'cartao_credito' || pd?.cardType === 'credito') {
+        const inst = pd?.installments || order.installments || 1;
+        paymentStatusText = `✅ *Status:* Pagamento confirmado via CARTÃO DE CRÉDITO (${inst}x) no ato da entrega. Comprovante em anexo.`;
+      } else if (paymentMethod === 'dinheiro') {
+        const changeStr = pd?.change && pd.change > 0 ? ` (Troco devolvido: R$ ${pd.change.toFixed(2)})` : '';
+        paymentStatusText = `✅ *Status:* Pagamento confirmado em DINHEIRO no ato da entrega.${changeStr} Comprovante em anexo.`;
+      } else {
+        paymentStatusText = `✅ *Status:* Pagamento confirmado via ${paymentMethod ? paymentMethod.toUpperCase() : 'QUITADO'} no ato da entrega. Comprovante em anexo.`;
+      }
+    } else {
+      paymentStatusText = '⏳ *Status:* Pagamento a acertar na recepção / faturado.';
+    }
 
     // Observação Final / Conferência de Saída
     const notes = options?.customNotes || order.exitInspection?.notesForReception || order.mechanicNotes || '';
