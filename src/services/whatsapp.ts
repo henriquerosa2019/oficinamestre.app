@@ -150,6 +150,85 @@ Estamos te aguardando! Se precisar combinar um horário especial de retirada, é
     return message;
   },
 
+  // 4.1. Mensagem de Liberação e Entrega do Veículo (Comprovante Completo ao Liberar/Entregar)
+  generateCarReleaseMessage(
+    order: ServiceOrder,
+    client: Client,
+    vehicle: Vehicle,
+    options?: {
+      releaseTime?: string;
+      customNotes?: string;
+      isPaidOverride?: boolean;
+      paymentMethodOverride?: string;
+    }
+  ): string {
+    const clientFirstName = client.name.split(' ')[0];
+    const warranty = getOrderWarranty(order);
+
+    // Carimbo de Data e Hora da Entrega
+    const now = new Date();
+    const releaseDateTime =
+      options?.releaseTime ||
+      `${now.toLocaleDateString('pt-BR')} às ${now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+
+    // Relação de Serviços Efetuados
+    const servicesList = order.services.length
+      ? order.services.map((s) => `  ✓ ${s.description}`).join('\n')
+      : '  ✓ Manutenção e revisão técnica executada';
+
+    // Relação de Peças Trocadas / Insumos Aplicados
+    const partsList = order.parts.length
+      ? order.parts.map((p) => `  • ${p.quantity}x ${p.description}`).join('\n')
+      : '  • Peças e insumos fornecidos conforme avaliação';
+
+    // Status Financeiro
+    const isPaid = options?.isPaidOverride !== undefined ? options.isPaidOverride : order.isPaid;
+    const paymentMethod = options?.paymentMethodOverride || order.paymentMethod;
+    const paymentStatusText = isPaid
+      ? `✅ *Status:* PAGO ${paymentMethod ? `(via ${paymentMethod.toUpperCase()})` : ''}`
+      : '⏳ *Status:* PENDENTE PARA ACERTO NA RECEPÇÃO';
+
+    // Observação Final / Conferência de Saída
+    const notes = options?.customNotes || order.exitInspection?.notesForReception || order.mechanicNotes || '';
+    const notesSection = notes
+      ? `\n\n📝 *Observação / Recomendações de Saída:*\n${notes}`
+      : '';
+
+    return `🚗💨 *COMPROVANTE DE LIBERAÇÃO & ENTREGA DO VEÍCULO* 🏁
+-----------------------------------
+Olá *${clientFirstName}*, tudo bem? Aqui é o *Rico da Oficina do Rico*!
+
+Confirmamos que o seu veículo foi liberado e entregue com sucesso após a conclusão dos serviços! 🤝
+
+📋 *Ordem de Serviço:* #${order.orderNumber}
+🚘 *Veículo:* *${vehicle.brand} ${vehicle.model}*
+🏷️ *Placa:* *${vehicle.plate}*
+📅 *Data/Hora da Liberação:* *${releaseDateTime}*
+
+🛠️ *Serviços Efetuados:*
+${servicesList}
+
+📦 *Peças & Insumos Aplicados:*
+${partsList}
+
+💰 *Valor Total da O.S.:* *R$ ${order.netTotal.toFixed(2)}*
+${paymentStatusText}
+
+🔍 *Conferência de Saída:*
+  ✓ Teste de rodagem e luzes conferidas
+  ✓ Ferramentas recolhidas e sem vazamentos
+  ✓ Cabine, volante e tapetes higienizados
+  ✓ Nível de fluidos e calibragem conferidos${notesSection}
+
+🛡️ *Prazo de Garantia (CDC):*
+Garantia legal de *${warranty.warrantyDays} dias* válida até *${warranty.formattedExpiryDate}* para mão de obra especializada e peças aplicadas.
+
+📲 *Suporte Técnico & Pós-Serviço:*
+Caso perceba qualquer detalhe ao rodar com o carro ou tenha alguma dúvida, fale diretamente conosco por este WhatsApp *(Rico: (21) 96463-2820)*.
+
+Muito obrigado pela preferência e confiança! Boa viagem! 🚗💨`;
+  },
+
   // 5. Mensagem de O.S. Finalizada & Quitada (Status: 'finalizado') - Recibo, comprovante e garantia
   generateFinalizedMessage(order: ServiceOrder, client: Client, vehicle: Vehicle): string {
     const clientFirstName = client.name.split(' ')[0];

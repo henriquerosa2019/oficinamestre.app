@@ -115,6 +115,36 @@ export const App: React.FC = () => {
       setParts(StorageService.getParts());
     }
 
+    // Se foi marcada como PAGA ou quitada na liberação, registra a transação financeira
+    if (savedOrder.isPaid && (!mechanicOrder || !mechanicOrder.isPaid)) {
+      const newTx: FinancialTransaction = {
+        id: 'trx-' + Date.now(),
+        type: 'receita',
+        category: 'Ordem de Serviço',
+        description: `Recebimento ${savedOrder.orderNumber}`,
+        amount: savedOrder.netTotal,
+        dueDate: new Date().toISOString().split('T')[0],
+        paymentDate: new Date().toISOString().split('T')[0],
+        status: 'pago',
+        serviceOrderId: savedOrder.id,
+        createdAt: new Date().toISOString(),
+      };
+      StorageService.saveTransaction(newTx);
+      setTransactions(StorageService.getTransactions());
+    }
+
+    // Se a OS for finalizada/entregue, memoriza os serviços preventivos realizados no histórico
+    if (savedOrder.status === 'finalizado') {
+      const v = vehicles.find((veh) => veh.id === savedOrder.vehicleId);
+      if (v) {
+        savedOrder.services.forEach((s) => {
+          const mRec = PreventiveMaintenanceService.createMaintenanceRecord(savedOrder, s.description, v);
+          StorageService.saveMaintenanceRecord(mRec);
+        });
+        setMaintenanceRecords(StorageService.getMaintenanceRecords());
+      }
+    }
+
     StorageService.saveOrder(savedOrder);
     setOrders(StorageService.getOrders());
     setMechanicOrder(savedOrder);

@@ -185,6 +185,8 @@ export interface ExitInspection {
   cabinClean?: boolean;
   fluidsChecked?: boolean;
   notesForReception?: string;
+  releasedAt?: string; // Carimbo de liberação (ISO string)
+  deliveryWhatsappSentAt?: string; // Horário de disparo do WhatsApp (ex: '30/11 às 13:05')
 }
 
 export interface ServiceOrder {
@@ -198,6 +200,8 @@ export interface ServiceOrder {
   technicalDiagnostic?: string; // Parecer do mecânico
   mechanicNotes?: string; // Observação / Achados operacionais do mecânico
   exitInspection?: ExitInspection; // Checklist rápido de saída e conferência
+  deliveryWhatsappSentAt?: string; // Registro de envio do comprovante no WhatsApp para evitar duplicidade
+  releasedAt?: string; // Data/hora da efetiva liberação/entrega do veículo
   checklist: VehicleChecklist;
   parts: OrderPartItem[];
   services: OrderServiceItem[];
