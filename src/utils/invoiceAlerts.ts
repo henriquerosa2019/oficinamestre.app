@@ -96,7 +96,7 @@ export function getPurchaseDueAnalysis(purchase: SupplierPurchase): PurchaseDueA
       daysOverdue,
       urgency: 'vencido',
       badgeLabel: `Vencido há ${daysOverdue} dia${daysOverdue > 1 ? 's' : ''}`,
-      badgeClass: 'bg-red-500/25 text-red-400 border border-red-500/60 font-black tracking-tight',
+      badgeClass: 'bg-yellow-300 text-red-600 border border-yellow-400 font-black tracking-tight shadow-sm',
       isOverdue: true,
       isToday: false,
       isTomorrow: false,

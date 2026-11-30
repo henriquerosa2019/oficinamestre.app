@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { SupplierPurchase, Part } from '../types';
 import {
   getPurchaseDueAnalysis,
@@ -421,7 +421,10 @@ export const SupplierInvoicesReportModal: React.FC<SupplierInvoicesReportModalPr
                       );
                       if (analysis.isOverdue) {
                         statusBadge = (
-                          <span className="text-[9.5px] font-bold text-red-700 bg-red-100 px-1.5 py-0.5 rounded">
+                          <span
+                            className="text-[9.5px] font-black px-1.5 py-0.5 rounded border border-yellow-400 shadow-sm"
+                            style={{ backgroundColor: '#fde047', color: '#dc2626' }}
+                          >
                             🚨 VENCIDO
                           </span>
                         );

@@ -1186,7 +1186,7 @@ export const PartsInventoryView: React.FC<PartsInventoryViewProps> = ({
                 </span>
                 {[
                   { id: 'todas', label: 'Todas as Notas' },
-                  { id: 'vencidas', label: '🚨 Vencidas', highlight: 'text-red-400 font-bold' },
+                  { id: 'vencidas', label: '🚨 Vencidas', highlight: 'bg-yellow-300 text-red-600 font-black px-1.5 py-0.5 rounded shadow-sm' },
                   { id: 'vence_hoje', label: '⚠️ Vence Hoje', highlight: 'text-amber-400 font-black animate-pulse' },
                   { id: 'em_semana', label: '📅 Próximos 7 dias', highlight: 'text-amber-300 font-bold' },
                   { id: 'quitadas', label: '✓ Quitadas' },
@@ -1337,7 +1337,10 @@ export const PartsInventoryView: React.FC<PartsInventoryViewProps> = ({
                           <td className="py-3 px-4 text-center">
                             {nextPending ? (
                               <div className="flex flex-col items-center gap-1 font-mono text-[11px]">
-                                <span className={`px-2 py-0.5 rounded-full text-[10px] ${analysis.badgeClass}`}>
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] ${analysis.badgeClass}`}
+                                  style={analysis.isOverdue ? { backgroundColor: '#fde047', color: '#dc2626', borderColor: '#facc15' } : undefined}
+                                >
                                   {analysis.badgeLabel}
                                 </span>
                                 <span className="text-amber-300 font-bold">
@@ -1458,7 +1461,10 @@ export const PartsInventoryView: React.FC<PartsInventoryViewProps> = ({
                           <>
                             <div>
                               <div className="flex items-center gap-1.5">
-                                <span className={`px-1.5 py-0.2 rounded-full text-[9px] ${analysis.badgeClass}`}>
+                                <span
+                                  className={`px-1.5 py-0.2 rounded-full text-[9px] ${analysis.badgeClass}`}
+                                  style={analysis.isOverdue ? { backgroundColor: '#fde047', color: '#dc2626', borderColor: '#facc15' } : undefined}
+                                >
                                   {analysis.badgeLabel}
                                 </span>
                                 <span className="font-bold text-amber-300 text-[11px] font-mono">

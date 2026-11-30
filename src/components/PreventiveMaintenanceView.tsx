@@ -301,7 +301,10 @@ export const PreventiveMaintenanceView: React.FC<PreventiveMaintenanceViewProps>
               <AlertTriangle className="w-4 h-4 text-rose-400" />
               3º Revisões Vencidas
             </span>
-            <span className="w-7 h-7 rounded-full bg-rose-500/20 text-rose-400 font-black text-xs flex items-center justify-center">
+            <span
+              className="w-7 h-7 rounded-full font-black text-xs flex items-center justify-center border border-yellow-400 shadow-sm"
+              style={{ backgroundColor: '#fde047', color: '#dc2626' }}
+            >
               {expiredCount}
             </span>
           </div>
@@ -496,8 +499,11 @@ export const PreventiveMaintenanceView: React.FC<PreventiveMaintenanceViewProps>
 
                       {/* Badge Inteligente alinhado ao item mais urgente */}
                       {vencidosCount > 0 ? (
-                        <span className="bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
-                          <AlertTriangle className="w-3 h-3 text-rose-400" />
+                        <span
+                          className="border border-yellow-400 text-[10px] font-black px-2 py-0.5 rounded-full flex items-center gap-1 shadow-sm"
+                          style={{ backgroundColor: '#fde047', color: '#dc2626' }}
+                        >
+                          <AlertTriangle className="w-3 h-3 text-red-600" />
                           {vencidosCount} vencido{vencidosCount > 1 ? 's' : ''}
                           {nextFutureDays ? ` • Próximo em ${nextFutureDays}d` : ''}
                         </span>
@@ -577,7 +583,10 @@ export const PreventiveMaintenanceView: React.FC<PreventiveMaintenanceViewProps>
                             </span>
                             <div className="flex items-center gap-2">
                               {status === 'vencido' ? (
-                                <span className="text-[10px] font-bold text-rose-400 bg-rose-500/10 px-1.5 py-0.5 rounded border border-rose-500/20">
+                                <span
+                                  className="text-[10px] font-black px-1.5 py-0.5 rounded border border-yellow-400 shadow-sm"
+                                  style={{ backgroundColor: '#fde047', color: '#dc2626' }}
+                                >
                                   Vencido há {Math.abs(daysRemaining)} d
                                 </span>
                               ) : status === 'urgente_1dia' ? (

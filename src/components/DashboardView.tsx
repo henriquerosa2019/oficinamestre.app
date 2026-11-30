@@ -256,7 +256,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </span>
                   )}
                   {overdueCount > 0 && (
-                    <span className="bg-red-500/25 text-red-400 border border-red-500/60 px-2 py-0.5 rounded-full text-[10px] font-black">
+                    <span
+                      className="border border-yellow-400 px-2 py-0.5 rounded-full text-[10px] font-black shadow-sm"
+                      style={{ backgroundColor: '#fde047', color: '#dc2626' }}
+                    >
                       🚨 {overdueCount} VENCIDA{overdueCount > 1 ? 'S' : ''}
                     </span>
                   )}
@@ -305,7 +308,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           ⚠️ VENCE HOJE
                         </span>
                       ) : isVencida ? (
-                        <span className="bg-red-500/30 text-red-400 border border-red-500/60 px-2 py-0.5 rounded-full text-[10px] font-black">
+                        <span
+                          className="border border-yellow-400 px-2 py-0.5 rounded-full text-[10px] font-black shadow-sm"
+                          style={{ backgroundColor: '#fde047', color: '#dc2626' }}
+                        >
                           🚨 VENCIDO HÁ {analysis.daysOverdue} DIA{analysis.daysOverdue > 1 ? 'S' : ''}
                         </span>
                       ) : (

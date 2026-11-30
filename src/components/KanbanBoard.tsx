@@ -743,8 +743,11 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                                 </span>
                                 <span>
                                   {isExpired ? (
-                                    <strong className="text-red-400 font-bold flex items-center gap-1">
-                                      <AlertCircle className="w-3 h-3" />
+                                    <strong
+                                      className="border border-yellow-400 px-1.5 py-0.5 rounded text-[11px] font-black flex items-center gap-1 shadow-sm"
+                                      style={{ backgroundColor: '#fde047', color: '#dc2626' }}
+                                    >
+                                      <AlertCircle className="w-3 h-3 text-red-600" />
                                       Garantia vencida
                                     </strong>
                                   ) : isExpiringSoon ? (
@@ -1015,8 +1018,11 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                         <td className="py-3 px-4">
                           {warranty.hasServiceDate ? (
                             isExpired ? (
-                              <span className="text-red-400 font-bold text-[11px] flex items-center gap-1">
-                                <AlertCircle className="w-3 h-3" /> Vencida ({warranty.formattedExpiryDate})
+                              <span
+                                className="border border-yellow-400 px-1.5 py-0.5 rounded text-[11px] font-black inline-flex items-center gap-1 shadow-sm"
+                                style={{ backgroundColor: '#fde047', color: '#dc2626' }}
+                              >
+                                <AlertCircle className="w-3 h-3 text-red-600" /> Vencida ({warranty.formattedExpiryDate})
                               </span>
                             ) : isExpiringSoon ? (
                               <span className="text-amber-400 font-bold text-[11px] flex items-center gap-1">
