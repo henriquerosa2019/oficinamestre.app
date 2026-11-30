@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ServiceOrder,
   Part,
@@ -6,6 +6,7 @@ import {
   Vehicle,
   OrderStatus,
   SupplierPurchase,
+  PaymentMethod,
 } from '../types';
 import {
   DollarSign,
@@ -14,12 +15,16 @@ import {
   AlertTriangle,
   Clock,
   CheckCircle2,
+  CheckCircle,
   Package,
   Wrench,
   ArrowRight,
   ExternalLink,
   MessageCircle,
+  X,
+  Calendar,
 } from 'lucide-react';
+import confetti from 'canvas-confetti';
 import { WhatsAppService } from '../services/whatsapp';
 import { getPurchaseDueAnalysis } from '../utils/invoiceAlerts';
 
@@ -60,6 +65,34 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const overdueCount = urgentInvoices.filter((i) => i.analysis.isOverdue).length;
   const todayCount = urgentInvoices.filter((i) => i.analysis.isToday).length;
+
+  // Estados para Baixa Transparente de Parcela com Confirmação e Feedback
+  const [payingInvoice, setPayingInvoice] = useState<{
+    purchase: SupplierPurchase;
+    installmentNumber: number;
+    amount: number;
+    dueDateFormatted: string;
+    paidDate: string;
+    paymentMethod: PaymentMethod;
+  } | null>(null);
+
+  const [paymentSuccessModal, setPaymentSuccessModal] = useState<{
+    supplierName: string;
+    nfeNumber: string;
+    installmentNumber: number;
+    totalInstallments: number;
+    amount: number;
+    paidDate: string;
+    paymentMethod: string;
+  } | null>(null);
+
+  const [recentPaidBanner, setRecentPaidBanner] = useState<{
+    nfeNumber: string;
+    supplierName: string;
+    amount: number;
+    installmentNumber: number;
+    paidDate: string;
+  } | null>(null);
   // Cálculos Gerenciais
   const totalFaturamento = orders
     .filter((o) => o.status === 'finalizado' || o.isPaid)
@@ -240,12 +273,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </div>
 
       {/* Alertas de Vencimento de Notas Fiscais (NF-e de Fornecedores) */}
-      {urgentInvoices.length > 0 && (
+      {(urgentInvoices.length > 0 || (purchases && purchases.length > 0) || recentPaidBanner) && (
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-lg relative overflow-hidden">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-800 gap-2 mb-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center font-bold">
-                <AlertTriangle className="w-5 h-5 text-amber-400" />
+              <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold ${
+                overdueCount > 0
+                  ? 'bg-red-500/15 text-red-400'
+                  : todayCount > 0
+                  ? 'bg-amber-500/15 text-amber-400'
+                  : 'bg-emerald-500/15 text-emerald-400'
+              }`}>
+                {overdueCount > 0 || todayCount > 0 ? (
+                  <AlertTriangle className="w-5 h-5 text-amber-400" />
+                ) : (
+                  <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+                )}
               </div>
               <div>
                 <h3 className="text-sm font-black text-white flex flex-wrap items-center gap-2">
@@ -268,9 +311,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       🚨 {overdueCount} VENCIDA{overdueCount > 1 ? 'S' : ''}
                     </span>
                   )}
+                  {overdueCount === 0 && todayCount === 0 && (
+                    <span className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 px-2 py-0.5 rounded-full text-[10px] font-black shadow-sm flex items-center gap-1">
+                      ✓ TODAS EM DIA
+                    </span>
+                  )}
                 </h3>
                 <p className="text-[11px] text-slate-400">
-                  Notas com parcelas pendentes de autopeças necessitando de quitação
+                  {overdueCount > 0 || todayCount > 0
+                    ? 'Notas com parcelas pendentes de autopeças necessitando de quitação'
+                    : 'Todas as duplicatas e faturas de autopeças estão em dia.'}
                 </p>
               </div>
             </div>
@@ -284,93 +334,148 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            {urgentInvoices.map(({ purchase, analysis }) => {
-              const next = analysis.nextPendingInstallment;
-              if (!next) return null;
-
-              const isVenceHoje = analysis.isToday;
-              const isVencida = analysis.isOverdue;
-
-              return (
-                <div
-                  key={purchase.id}
-                  className={`p-3.5 rounded-xl border flex flex-col justify-between transition-all ${
-                    isVenceHoje
-                      ? 'bg-amber-500/10 border-2 border-amber-400 shadow-lg shadow-amber-500/10'
-                      : isVencida
-                      ? 'bg-red-950/20 border-red-500/60'
-                      : 'bg-orange-950/20 border-orange-500/40'
-                  }`}
+          {/* Banner de Quitação Recente (se uma parcela foi paga nesta sessão) */}
+          {recentPaidBanner && (
+            <div className="mb-3 p-3 bg-emerald-950/40 border border-emerald-500/40 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs animate-in fade-in">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span className="text-slate-200">
+                  Parcela {recentPaidBanner.installmentNumber} da <strong>NF-e {recentPaidBanner.nfeNumber} ({recentPaidBanner.supplierName})</strong> no valor de <strong>R$ {recentPaidBanner.amount.toFixed(2)}</strong> foi quitada e lançada no Financeiro.
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('financial')}
+                  className="text-xs font-black text-emerald-400 hover:text-emerald-300 underline"
                 >
-                  <div>
-                    <div className="flex items-center justify-between gap-1 mb-1.5">
-                      <span className="font-mono text-xs font-black text-amber-400">
-                        NF-e {purchase.nfeNumber}
-                      </span>
-                      {isVenceHoje ? (
-                        <span className="animate-pulse bg-amber-500/30 text-amber-300 border-2 border-amber-400 px-2 py-0.5 rounded-full text-[10px] font-black tracking-tight">
-                          ⚠️ VENCE HOJE
+                  Ver no Financeiro →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRecentPaidBanner(null)}
+                  className="text-slate-400 hover:text-white p-1"
+                  title="Fechar aviso"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {urgentInvoices.length === 0 ? (
+            <div className="text-center py-6 text-xs text-slate-400 bg-slate-950/40 border border-slate-800/80 rounded-xl flex flex-col items-center gap-2">
+              <div className="w-9 h-9 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                <CheckCircle2 className="w-5 h-5" />
+              </div>
+              <span className="text-slate-200 font-bold text-sm">Nenhuma fatura de fornecedor vencida ou pendente para hoje!</span>
+              <p className="text-slate-400 max-w-md">
+                O contas a pagar de fornecedores está 100% regularizado. As notas baixadas constam no livro de despesas do Financeiro.
+              </p>
+              <button
+                onClick={() => onNavigateTab('parts')}
+                className="mt-1 text-xs text-amber-400 hover:text-amber-300 font-bold hover:underline flex items-center gap-1"
+              >
+                Acompanhar histórico de compras e duplicatas
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {urgentInvoices.map(({ purchase, analysis }) => {
+                const next = analysis.nextPendingInstallment;
+                if (!next) return null;
+
+                const isVenceHoje = analysis.isToday;
+                const isVencida = analysis.isOverdue;
+
+                return (
+                  <div
+                    key={purchase.id}
+                    className={`p-3.5 rounded-xl border flex flex-col justify-between transition-all ${
+                      isVenceHoje
+                        ? 'bg-amber-500/10 border-2 border-amber-400 shadow-lg shadow-amber-500/10'
+                        : isVencida
+                        ? 'bg-red-950/20 border-red-500/60'
+                        : 'bg-orange-950/20 border-orange-500/40'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-1 mb-1.5">
+                        <span className="font-mono text-xs font-black text-amber-400">
+                          NF-e {purchase.nfeNumber}
                         </span>
-                      ) : isVencida ? (
-                        <span
-                          className="border border-yellow-400 px-2 py-0.5 rounded-full text-[10px] font-black shadow-sm"
-                          style={{ backgroundColor: '#fde047', color: '#dc2626' }}
-                        >
-                          🚨 VENCIDO HÁ {analysis.daysOverdue} DIA{analysis.daysOverdue > 1 ? 'S' : ''}
+                        {isVenceHoje ? (
+                          <span className="animate-pulse bg-amber-500/30 text-amber-300 border-2 border-amber-400 px-2 py-0.5 rounded-full text-[10px] font-black tracking-tight">
+                            ⚠️ VENCE HOJE
+                          </span>
+                        ) : isVencida ? (
+                          <span
+                            className="border border-yellow-400 px-2 py-0.5 rounded-full text-[10px] font-black shadow-sm"
+                            style={{ backgroundColor: '#fde047', color: '#dc2626' }}
+                          >
+                            🚨 VENCIDO HÁ {analysis.daysOverdue} DIA{analysis.daysOverdue > 1 ? 'S' : ''}
+                          </span>
+                        ) : (
+                          <span className="bg-orange-500/25 text-orange-400 border border-orange-500/50 px-2 py-0.5 rounded-full text-[10px] font-bold">
+                            ⏰ VENCE EM 1 DIA
+                          </span>
+                        )}
+                      </div>
+
+                      <h4 className="text-xs font-bold text-white truncate">
+                        {purchase.supplierName}
+                      </h4>
+
+                      <div className="mt-2 flex items-center justify-between text-xs font-mono">
+                        <span className="text-slate-400 text-[11px]">
+                          Parc. {next.installmentNumber}/{purchase.totalInstallmentsCount}:
                         </span>
-                      ) : (
-                        <span className="bg-orange-500/25 text-orange-400 border border-orange-500/50 px-2 py-0.5 rounded-full text-[10px] font-bold">
-                          ⏰ VENCE EM 1 DIA
+                        <span className="font-black text-white text-sm">
+                          R$ {next.amount.toFixed(2)}
                         </span>
-                      )}
+                      </div>
+
+                      <div className="text-[10px] text-slate-400 mt-0.5 font-mono">
+                        Vencimento: {analysis.dueDateFormatted}
+                      </div>
                     </div>
 
-                    <h4 className="text-xs font-bold text-white truncate">
-                      {purchase.supplierName}
-                    </h4>
-
-                    <div className="mt-2 flex items-center justify-between text-xs font-mono">
-                      <span className="text-slate-400 text-[11px]">
-                        Parc. {next.installmentNumber}/{purchase.totalInstallmentsCount}:
-                      </span>
-                      <span className="font-black text-white text-sm">
-                        R$ {next.amount.toFixed(2)}
-                      </span>
-                    </div>
-
-                    <div className="text-[10px] text-slate-400 mt-0.5 font-mono">
-                      Vencimento: {analysis.dueDateFormatted}
-                    </div>
-                  </div>
-
-                  <div className="mt-3 pt-2.5 border-t border-slate-800 flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onNavigateTab('parts')}
-                      className="text-[11px] text-slate-400 hover:text-white transition-colors"
-                    >
-                      Ver detalhes
-                    </button>
-
-                    {onPayPurchaseInstallment && (
+                    <div className="mt-3 pt-2.5 border-t border-slate-800 flex items-center justify-between gap-2">
                       <button
                         type="button"
-                        onClick={() =>
-                          onPayPurchaseInstallment(purchase.id, next.installmentNumber)
-                        }
-                        className="flex items-center gap-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black px-2.5 py-1 rounded-lg text-xs shadow-sm transition-all active:scale-95"
-                        title="Pagar parcela agora (salva data atual do sistema)"
+                        onClick={() => onNavigateTab('parts')}
+                        className="text-[11px] text-slate-400 hover:text-white transition-colors"
                       >
-                        <CheckCircle2 className="w-3.5 h-3.5 stroke-[2.5]" />
-                        Pagar R$ {next.amount.toFixed(2)}
+                        Ver detalhes
                       </button>
-                    )}
+
+                      {onPayPurchaseInstallment && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPayingInvoice({
+                              purchase,
+                              installmentNumber: next.installmentNumber,
+                              amount: next.amount,
+                              dueDateFormatted: analysis.dueDateFormatted,
+                              paidDate: new Date().toISOString().split('T')[0],
+                              paymentMethod: 'pix',
+                            });
+                          }}
+                          className="flex items-center gap-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black px-2.5 py-1 rounded-lg text-xs shadow-sm transition-all active:scale-95"
+                          title="Clique para conferir e confirmar o pagamento"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5 stroke-[2.5]" />
+                          Pagar R$ {next.amount.toFixed(2)}
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -544,6 +649,229 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Modal de Confirmação de Baixa de Pagamento da NF-e */}
+      {payingInvoice && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 animate-in fade-in zoom-in-95">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold">
+                  <DollarSign className="w-5 h-5 stroke-[2.5]" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-white">Baixar Pagamento de NF-e</h3>
+                  <p className="text-xs text-slate-400">Confirmação de quitação de duplicata</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPayingInvoice(null)}
+                className="text-slate-400 hover:text-white p-1 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="bg-slate-800/80 border border-slate-700/80 rounded-xl p-3.5 space-y-2">
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-slate-400">Fornecedor:</span>
+                <span className="font-bold text-white truncate max-w-[220px]">
+                  {payingInvoice.purchase.supplierName}
+                </span>
+              </div>
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-slate-400">Nota Fiscal (NF-e):</span>
+                <span className="font-mono font-black text-amber-400">
+                  NF-e {payingInvoice.purchase.nfeNumber}
+                </span>
+              </div>
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-slate-400">Parcela:</span>
+                <span className="font-bold text-slate-200">
+                  {payingInvoice.installmentNumber} de {payingInvoice.purchase.totalInstallmentsCount}
+                </span>
+              </div>
+              <div className="flex justify-between items-center text-xs">
+                <span className="text-slate-400">Vencimento Original:</span>
+                <span className="font-mono text-slate-300">{payingInvoice.dueDateFormatted}</span>
+              </div>
+              <div className="pt-2 border-t border-slate-700/60 flex justify-between items-center">
+                <span className="text-xs font-bold text-slate-300">Valor a Quitar:</span>
+                <span className="text-xl font-black text-emerald-400 font-mono">
+                  R$ {payingInvoice.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-300 mb-1.5 flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-amber-400" />
+                Data Efetiva do Pagamento:
+              </label>
+              <input
+                type="date"
+                value={payingInvoice.paidDate}
+                onChange={(e) => setPayingInvoice({ ...payingInvoice, paidDate: e.target.value })}
+                className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white text-xs font-mono focus:border-amber-400 outline-none"
+              />
+              <p className="text-[11px] text-slate-400 mt-1">
+                Padrão: Hoje. Altere caso o pagamento tenha sido efetuado em data retroativa.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                Forma de Pagamento Utilizada:
+              </label>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['pix', 'boleto', 'dinheiro', 'cartao_debito', 'cartao_credito', 'transferencia'] as PaymentMethod[]).map((method) => (
+                  <button
+                    key={method}
+                    type="button"
+                    onClick={() => setPayingInvoice({ ...payingInvoice, paymentMethod: method })}
+                    className={`py-1.5 px-2 rounded-lg text-xs font-bold border transition-all ${
+                      payingInvoice.paymentMethod === method
+                        ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-sm'
+                        : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                    }`}
+                  >
+                    {method === 'pix' ? 'Pix' : method === 'boleto' ? 'Boleto' : method === 'dinheiro' ? 'Dinheiro' : method === 'cartao_debito' ? 'Débito' : method === 'cartao_credito' ? 'Crédito' : 'Transf/TED'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-[11px] text-amber-300 space-y-1">
+              <div className="font-bold">ℹ️ Integração Automática:</div>
+              <p>• A parcela da NF-e constará como <strong>Quitada</strong> no estoque.</p>
+              <p>• Uma despesa de <strong>R$ {payingInvoice.amount.toFixed(2)}</strong> será lançada no livro Caixa / Financeiro da oficina.</p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setPayingInvoice(null)}
+                className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (onPayPurchaseInstallment) {
+                    onPayPurchaseInstallment(
+                      payingInvoice.purchase.id,
+                      payingInvoice.installmentNumber,
+                      payingInvoice.paidDate
+                    );
+                  }
+                  try {
+                    confetti({ particleCount: 50, spread: 60, origin: { y: 0.6 } });
+                  } catch {}
+                  setPaymentSuccessModal({
+                    supplierName: payingInvoice.purchase.supplierName,
+                    nfeNumber: payingInvoice.purchase.nfeNumber,
+                    installmentNumber: payingInvoice.installmentNumber,
+                    totalInstallments: payingInvoice.purchase.totalInstallmentsCount,
+                    amount: payingInvoice.amount,
+                    paidDate: payingInvoice.paidDate,
+                    paymentMethod: payingInvoice.paymentMethod,
+                  });
+                  setRecentPaidBanner({
+                    nfeNumber: payingInvoice.purchase.nfeNumber,
+                    supplierName: payingInvoice.purchase.supplierName,
+                    amount: payingInvoice.amount,
+                    installmentNumber: payingInvoice.installmentNumber,
+                    paidDate: payingInvoice.paidDate,
+                  });
+                  setPayingInvoice(null);
+                }}
+                className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center gap-1.5 shadow-md transition-all active:scale-95"
+              >
+                <CheckCircle2 className="w-4 h-4 stroke-[2.5]" />
+                Confirmar Pagamento de R$ {payingInvoice.amount.toFixed(2)}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Sucesso com Comprovante e Direcionamento ao Financeiro */}
+      {paymentSuccessModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-emerald-500/40 rounded-2xl max-w-md w-full p-6 shadow-2xl text-center space-y-4 animate-in fade-in zoom-in-95">
+            <div className="w-14 h-14 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto border-2 border-emerald-500/40">
+              <CheckCircle2 className="w-8 h-8 stroke-[2.5]" />
+            </div>
+
+            <div>
+              <h3 className="text-lg font-black text-white">Pagamento Registrado com Sucesso!</h3>
+              <p className="text-xs text-slate-400 mt-1">A duplicata foi baixada e integrada ao caixa da oficina.</p>
+            </div>
+
+            <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-4 text-left space-y-2 text-xs">
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400">Fornecedor:</span>
+                <span className="font-bold text-white">{paymentSuccessModal.supplierName}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400">Nota Fiscal:</span>
+                <span className="font-mono font-bold text-amber-400">NF-e {paymentSuccessModal.nfeNumber}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400">Parcela:</span>
+                <span className="font-bold text-slate-200">
+                  {paymentSuccessModal.installmentNumber} de {paymentSuccessModal.totalInstallments} (Quitada ✓)
+                </span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-400">Data de Liquidação:</span>
+                <span className="font-mono text-slate-300">
+                  {paymentSuccessModal.paidDate.split('-').reverse().join('/')}
+                </span>
+              </div>
+              <div className="pt-2 border-t border-slate-800 flex justify-between items-center">
+                <span className="text-slate-300 font-bold">Valor Pago:</span>
+                <span className="text-lg font-black text-emerald-400 font-mono">
+                  R$ {paymentSuccessModal.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
+            </div>
+
+            <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-left text-xs text-emerald-300 flex items-start gap-2">
+              <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              <div>
+                <span className="font-bold block">Lançamento incluído no Financeiro:</span>
+                <span className="text-[11px] text-slate-300">
+                  O valor de R$ {paymentSuccessModal.amount.toFixed(2)} já consta como saída realizada no livro de despesas da oficina.
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentSuccessModal(null);
+                  onNavigateTab('financial');
+                }}
+                className="w-full sm:w-1/2 py-2.5 px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-md transition-all active:scale-95"
+              >
+                <DollarSign className="w-4 h-4 stroke-[2.5]" />
+                Ver no Financeiro
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaymentSuccessModal(null)}
+                className="w-full sm:w-1/2 py-2.5 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition-colors"
+              >
+                Entendido / Concluir
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -1075,6 +1075,22 @@ export const StorageService = {
       matchingTx.status = 'pago';
       matchingTx.paymentDate = finalDateOnly;
       setToStorage(STORAGE_KEYS.TRANSACTIONS, transactions);
+    } else {
+      const newTx: FinancialTransaction = {
+        id: 'trx-pur-' + Date.now(),
+        type: 'despesa',
+        category: 'Peças',
+        description: `Pgto Parc. ${installmentNumber}/${purchase.totalInstallmentsCount} NF-e ${purchase.nfeNumber} (${purchase.supplierName})`,
+        amount: inst.amount,
+        dueDate: inst.dueDate,
+        paymentDate: finalDateOnly,
+        status: 'pago',
+        paymentMethod: 'pix',
+        supplierPurchaseId: purchaseId,
+        createdAt: finalPaidIso,
+      };
+      transactions.unshift(newTx);
+      setToStorage(STORAGE_KEYS.TRANSACTIONS, transactions);
     }
   },
 

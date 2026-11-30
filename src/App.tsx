@@ -662,25 +662,28 @@ export const App: React.FC = () => {
       </main>
 
       {/* Modal de Nova/Editar Ordem de Serviço */}
-      <OrderModal
-        isOpen={isOrderModalOpen}
-        onClose={() => {
-          setIsOrderModalOpen(false);
-          setEditingOrder(null);
-        }}
-        order={editingOrder}
-        orders={orders}
-        onSave={handleSaveOrder}
-        clients={clients}
-        vehicles={vehicles}
-        mechanics={mechanics}
-        availableParts={parts}
-        availableServices={services}
-        onPrintReceipt={handlePrintReceipt}
-        onQuickCheckout={handleQuickCheckout}
-        onSaveClient={handleSaveClient}
-        onSaveVehicle={handleSaveVehicle}
-      />
+      {isOrderModalOpen && (
+        <OrderModal
+          key={editingOrder ? `order-${editingOrder.id}` : 'order-new'}
+          isOpen={isOrderModalOpen}
+          onClose={() => {
+            setIsOrderModalOpen(false);
+            setEditingOrder(null);
+          }}
+          order={editingOrder}
+          orders={orders}
+          onSave={handleSaveOrder}
+          clients={clients}
+          vehicles={vehicles}
+          mechanics={mechanics}
+          availableParts={parts}
+          availableServices={services}
+          onPrintReceipt={handlePrintReceipt}
+          onQuickCheckout={handleQuickCheckout}
+          onSaveClient={handleSaveClient}
+          onSaveVehicle={handleSaveVehicle}
+        />
+      )}
 
       {/* Modal de Impressão de Recibo / OS */}
       <ReceiptPrintModal
