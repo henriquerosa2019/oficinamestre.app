@@ -1,7 +1,15 @@
 import { ServiceOrder, Client, Vehicle, OrderStatus } from '../types';
 import { getOrderWarranty, formatBrDate } from '../utils/warranty';
+import { StorageService } from './storage';
 
 export const WhatsAppService = {
+  getProfile() {
+    try {
+      return StorageService.getWorkshopProfile();
+    } catch {
+      return null;
+    }
+  },
   // Formata o telefone apenas com dígitos (ex: 5511987654321)
   cleanPhoneNumber(phone: string): string {
     let cleaned = phone.replace(/\D/g, '');
@@ -250,7 +258,7 @@ ${paymentStatusText}
 Garantia legal de *${warranty.warrantyDays} dias* válida até *${warranty.formattedExpiryDate}* para mão de obra especializada e peças aplicadas.
 
 📲 *Suporte Técnico & Pós-Serviço:*
-Caso perceba qualquer detalhe ao rodar com o carro ou tenha alguma dúvida, fale diretamente conosco por este WhatsApp *(Rico: (21) 96463-2820)*.
+Caso perceba qualquer detalhe ao rodar com o carro ou tenha alguma dúvida, fale diretamente conosco por este WhatsApp *(${this.getProfile()?.technicalResponsible || 'Henrique / Rico'}: ${this.getProfile()?.phone || '(21) 96463-2820'})*.
 
 Muito obrigado pela preferência e confiança! Boa viagem! 🚗💨`;
   },

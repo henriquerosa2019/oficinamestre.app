@@ -8,6 +8,7 @@ import {
   FinancialTransaction,
   MaintenanceRecord,
   SupplierPurchase,
+  WorkshopProfile,
 } from '../types';
 
 const STORAGE_KEYS = {
@@ -20,6 +21,7 @@ const STORAGE_KEYS = {
   TRANSACTIONS: 'og_transactions_v1',
   MAINTENANCE: 'og_maintenance_v1',
   PURCHASES: 'og_purchases_v1',
+  WORKSHOP_PROFILE: 'og_workshop_profile_v1',
 };
 
 // Seed Data Realista para Oficinas Mecânicas Brasileiras
@@ -765,6 +767,39 @@ const INITIAL_MAINTENANCE_RECORDS: MaintenanceRecord[] = [
   },
 ];
 
+// Dados Oficiais do Perfil da Oficina
+export const INITIAL_WORKSHOP_PROFILE: WorkshopProfile = {
+  id: 'workshop-1',
+  corporateName: 'Henrique César Madureira Arantes',
+  tradeName: 'Rico Auto Mecânica',
+  cnpj: '49.430.991/0001-31',
+  stateRegistration: 'Isento',
+  phone: '(21) 96463-2820',
+  email: 'contato@oficinamestre.com.br',
+  address: {
+    street: 'Rua Barão do Bom Retiro',
+    number: '1406',
+    complement: 'Loja e Galpão',
+    neighborhood: 'Engenho Novo',
+    city: 'Rio de Janeiro',
+    state: 'RJ',
+    zipCode: '20715-005',
+    formatted: 'Rua Barão do Bom Retiro, 1406 - Engenho Novo, Rio de Janeiro - RJ',
+  },
+  banking: {
+    bankName: 'Itaú',
+    agency: '0001',
+    accountNumber: '12345-6',
+    pixKey: '49.430.991/0001-31',
+    pixKeyType: 'cnpj',
+    pixBeneficiaryName: 'Henrique César Madureira Arantes',
+    pixCity: 'RIO DE JANEIRO',
+  },
+  technicalResponsible: 'Henrique César / Rico',
+  specialties: 'Manutenção Preventiva, Freios, Suspensão & Injeção Eletrônica',
+  updatedAt: '2026-11-30T12:00:00Z',
+};
+
 // Helper seguro de LocalStorage
 function getFromStorage<T>(key: string, fallback: T): T {
   try {
@@ -814,6 +849,9 @@ export const StorageService = {
     if (!localStorage.getItem(STORAGE_KEYS.PURCHASES)) {
       setToStorage(STORAGE_KEYS.PURCHASES, INITIAL_PURCHASES);
     }
+    if (!localStorage.getItem(STORAGE_KEYS.WORKSHOP_PROFILE)) {
+      setToStorage(STORAGE_KEYS.WORKSHOP_PROFILE, INITIAL_WORKSHOP_PROFILE);
+    }
   },
 
   resetToDefault() {
@@ -826,6 +864,23 @@ export const StorageService = {
     setToStorage(STORAGE_KEYS.TRANSACTIONS, INITIAL_TRANSACTIONS);
     setToStorage(STORAGE_KEYS.MAINTENANCE, INITIAL_MAINTENANCE_RECORDS);
     setToStorage(STORAGE_KEYS.PURCHASES, INITIAL_PURCHASES);
+    setToStorage(STORAGE_KEYS.WORKSHOP_PROFILE, INITIAL_WORKSHOP_PROFILE);
+  },
+
+  // Perfil & Dados da Oficina
+  getWorkshopProfile(): WorkshopProfile {
+    return getFromStorage<WorkshopProfile>(STORAGE_KEYS.WORKSHOP_PROFILE, INITIAL_WORKSHOP_PROFILE);
+  },
+  saveWorkshopProfile(profile: WorkshopProfile): void {
+    const updated: WorkshopProfile = {
+      ...profile,
+      updatedAt: new Date().toISOString(),
+    };
+    setToStorage(STORAGE_KEYS.WORKSHOP_PROFILE, updated);
+  },
+  resetWorkshopProfile(): WorkshopProfile {
+    setToStorage(STORAGE_KEYS.WORKSHOP_PROFILE, INITIAL_WORKSHOP_PROFILE);
+    return INITIAL_WORKSHOP_PROFILE;
   },
 
   // Clients
@@ -1253,6 +1308,7 @@ export const StorageService = {
       transactions: this.getTransactions(),
       maintenance: this.getMaintenanceRecords(),
       purchases: this.getPurchases(),
+      workshopProfile: this.getWorkshopProfile(),
       exportedAt: new Date().toISOString(),
     };
     return JSON.stringify(data, null, 2);
@@ -1270,6 +1326,7 @@ export const StorageService = {
       if (data.transactions) setToStorage(STORAGE_KEYS.TRANSACTIONS, data.transactions);
       if (data.maintenance) setToStorage(STORAGE_KEYS.MAINTENANCE, data.maintenance);
       if (data.purchases) setToStorage(STORAGE_KEYS.PURCHASES, data.purchases);
+      if (data.workshopProfile) setToStorage(STORAGE_KEYS.WORKSHOP_PROFILE, data.workshopProfile);
       return true;
     } catch (e) {
       console.error('Falha ao importar JSON de backup:', e);

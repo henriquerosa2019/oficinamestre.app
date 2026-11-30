@@ -12,6 +12,7 @@ import {
   MaintenanceRecord,
   SupplierPurchase,
   PaymentMethod,
+  WorkshopProfile,
 } from './types';
 import { StorageService } from './services/storage';
 import { PreventiveMaintenanceService } from './services/preventiveMaintenance';
@@ -22,13 +23,14 @@ import { PartsInventoryView } from './components/PartsInventoryView';
 import { ClientsView } from './components/ClientsView';
 import { FinancialView } from './components/FinancialView';
 import { PreventiveMaintenanceView } from './components/PreventiveMaintenanceView';
+import { WorkshopProfileView } from './components/WorkshopProfileView';
 import { OrderModal } from './components/OrderModal';
 import { ReceiptPrintModal } from './components/ReceiptPrintModal';
 import { MechanicWorksheetModal } from './components/MechanicWorksheetModal';
 
 export const App: React.FC = () => {
   // Estado de Navegação
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'orders' | 'parts' | 'clients' | 'financial' | 'maintenance'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'orders' | 'parts' | 'clients' | 'financial' | 'maintenance' | 'workshop'>('dashboard');
 
   // Estados Globais de Dados
   const [clients, setClients] = useState<Client[]>([]);
@@ -40,6 +42,7 @@ export const App: React.FC = () => {
   const [transactions, setTransactions] = useState<FinancialTransaction[]>([]);
   const [maintenanceRecords, setMaintenanceRecords] = useState<MaintenanceRecord[]>([]);
   const [purchases, setPurchases] = useState<SupplierPurchase[]>([]);
+  const [workshopProfile, setWorkshopProfile] = useState<WorkshopProfile>(StorageService.getWorkshopProfile());
 
   // Estados dos Modais
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
@@ -67,6 +70,18 @@ export const App: React.FC = () => {
     setTransactions(StorageService.getTransactions());
     setMaintenanceRecords(StorageService.getMaintenanceRecords());
     setPurchases(StorageService.getPurchases());
+    setWorkshopProfile(StorageService.getWorkshopProfile());
+  };
+
+  // Ações de Gestão do Perfil da Oficina
+  const handleSaveWorkshopProfile = (updatedProfile: WorkshopProfile) => {
+    StorageService.saveWorkshopProfile(updatedProfile);
+    setWorkshopProfile(updatedProfile);
+  };
+
+  const handleResetWorkshopProfile = () => {
+    const initial = StorageService.resetWorkshopProfile();
+    setWorkshopProfile(initial);
   };
 
   // Contagem de carros no pátio (ativos)
@@ -636,6 +651,7 @@ export const App: React.FC = () => {
         pendingAlertsCount={pendingAlertsCount}
         onResetData={handleResetData}
         onExportData={handleExportData}
+        workshopProfile={workshopProfile}
       />
 
       {/* Conteúdo Principal da Aba Ativa */}
@@ -715,6 +731,14 @@ export const App: React.FC = () => {
             onDeleteRecord={handleDeleteMaintenanceRecord}
             onUpdateContactStatus={handleUpdateContactStatus}
             onOpenNewOrderFromAlert={handleOpenNewOrderFromAlert}
+          />
+        )}
+
+        {activeTab === 'workshop' && (
+          <WorkshopProfileView
+            profile={workshopProfile}
+            onSave={handleSaveWorkshopProfile}
+            onReset={handleResetWorkshopProfile}
           />
         )}
       </main>

@@ -40,15 +40,18 @@ import {
   Check,
 } from 'lucide-react';
 import { WhatsAppService } from '../services/whatsapp';
+import { StorageService } from '../services/storage';
 
-
-// Informações Oficiais de Recebimento Pix da Oficina do Rico
-const WORKSHOP_PIX_INFO = {
-  recipient: 'Oficina do Rico Serviços Automotivos LTDA',
-  cnpjKey: '12.345.678/0001-90',
-  phoneKey: '(21) 96463-2820',
-  bank: 'Nubank (260) • Agência: 0001 • C/C: 1234567-8',
-  city: 'RIO DE JANEIRO',
+// Informações Oficiais de Recebimento Pix da Oficina (Itaú - Henrique César Madureira Arantes)
+const getWorkshopPixData = () => {
+  const p = StorageService.getWorkshopProfile();
+  return {
+    recipient: p.banking.pixBeneficiaryName || p.corporateName,
+    cnpjKey: p.banking.pixKey || p.cnpj,
+    phoneKey: p.phone,
+    bank: `${p.banking.bankName} • Agência: ${p.banking.agency} • C/C: ${p.banking.accountNumber}`,
+    city: p.banking.pixCity || 'RIO DE JANEIRO',
+  };
 };
 
 // Gerador de Payload Pix EMVCo com Checksum CRC16-CCITT
@@ -131,6 +134,9 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
   onOpenFullOrderModal,
 }) => {
   if (!isOpen) return null;
+
+  // Informações Oficiais Dinâmicas do Perfil da Oficina
+  const WORKSHOP_PIX_INFO = getWorkshopPixData();
 
   // Estado local da O.S. para edição rápida
   const [order, setOrder] = useState<ServiceOrder>(initialOrder);

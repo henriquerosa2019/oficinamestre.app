@@ -319,3 +319,40 @@ export interface ParsedXMLInvoice {
   installmentsCount?: number;
   firstDueDate?: string;
 }
+
+export interface WorkshopAddress {
+  street: string;
+  number: string;
+  complement?: string;
+  neighborhood: string;
+  city: string;
+  state: string;
+  zipCode: string;
+  formatted?: string;
+}
+
+export interface WorkshopBanking {
+  bankName: string; // Itaú, Nubank, etc.
+  agency: string;
+  accountNumber: string;
+  pixKey: string;
+  pixKeyType: 'cnpj' | 'telefone' | 'email' | 'aleatoria';
+  pixBeneficiaryName: string;
+  pixCity: string;
+}
+
+export interface WorkshopProfile {
+  id: string;
+  tradeName: string; // Nome Fantasia: "Rico Auto Mecânica"
+  corporateName: string; // Razão Social / Titular: "Henrique César Madureira Arantes"
+  cnpj: string; // "49.430.991/0001-31"
+  stateRegistration?: string;
+  phone: string;
+  email: string;
+  address: WorkshopAddress;
+  banking: WorkshopBanking;
+  technicalResponsible: string;
+  specialties?: string;
+  updatedAt: string;
+}
+

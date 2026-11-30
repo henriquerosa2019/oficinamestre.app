@@ -14,20 +14,24 @@ import {
   Workflow,
   Menu,
   X,
+  Building2,
+  MapPin,
   ExternalLink,
   Phone,
   ShieldCheck,
 } from 'lucide-react';
+import { WorkshopProfile } from '../types';
 
 interface HeaderProps {
-  activeTab: 'dashboard' | 'orders' | 'parts' | 'clients' | 'financial' | 'maintenance';
-  setActiveTab: (tab: 'dashboard' | 'orders' | 'parts' | 'clients' | 'financial' | 'maintenance') => void;
+  activeTab: 'dashboard' | 'orders' | 'parts' | 'clients' | 'financial' | 'maintenance' | 'workshop';
+  setActiveTab: (tab: 'dashboard' | 'orders' | 'parts' | 'clients' | 'financial' | 'maintenance' | 'workshop') => void;
   onNewOrder: () => void;
   carsInShopCount: number;
   totalOrdersCount?: number;
   pendingAlertsCount: number;
   onResetData: () => void;
   onExportData: () => void;
+  workshopProfile?: WorkshopProfile;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -39,6 +43,7 @@ export const Header: React.FC<HeaderProps> = ({
   pendingAlertsCount,
   onResetData,
   onExportData,
+  workshopProfile,
 }) => {
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
 
@@ -48,32 +53,55 @@ export const Header: React.FC<HeaderProps> = ({
       <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 shadow-md">
         <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between min-h-[64px] sm:min-h-[76px] py-2 sm:py-2.5 gap-2 sm:gap-4">
-            {/* Logo & Marca */}
-            <div className="flex items-center gap-2 sm:gap-3.5 min-w-0">
+            {/* Logo & Marca - Clicável para abrir Perfil da Oficina */}
+            <div
+              onClick={() => setActiveTab('workshop')}
+              className="flex items-center gap-2 sm:gap-3.5 min-w-0 cursor-pointer group"
+              title="Clique para gerenciar dados cadastrais da oficina"
+            >
               <img
                 src="/logo.png"
-                alt="Rico Auto Mecânica"
-                className="w-[54px] h-[54px] sm:w-[68px] sm:h-[68px] rounded-2xl object-contain bg-slate-950 border-2 border-amber-500/60 p-1 shadow-lg shadow-amber-500/25 shrink-0 transition-transform hover:scale-105"
+                alt={workshopProfile?.tradeName || 'Rico Auto Mecânica'}
+                className="w-[54px] h-[54px] sm:w-[68px] sm:h-[68px] rounded-2xl object-contain bg-slate-950 border-2 border-amber-500/60 p-1 shadow-lg shadow-amber-500/25 shrink-0 transition-transform group-hover:scale-105"
               />
               <div className="min-w-0 flex flex-col justify-center">
-                <span className="text-[10px] font-black tracking-widest text-[#f97316] uppercase leading-none mb-0.5">
-                  OFICINA MESTRE
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-base sm:text-xl font-black tracking-tight text-white whitespace-nowrap">
-                    Rico <span className="text-amber-400">Auto Mecânica</span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[10px] font-black tracking-widest text-[#f97316] uppercase leading-none flex items-center gap-1.5">
+                    OFICINA MESTRE
+                    <span className="text-slate-500 font-normal">|</span>
+                    <span className="text-amber-400 font-mono text-[9px] font-bold">
+                      {workshopProfile?.cnpj || '49.430.991/0001-31'}
+                    </span>
+                  </span>
+                  <span className="hidden sm:inline-flex items-center text-[9px] uppercase font-bold tracking-wider bg-black/70 text-[#fde047] border border-[#fde047]/40 px-1.5 py-0.2 rounded">
+                    {workshopProfile?.corporateName || 'Henrique César Madureira Arantes'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 mt-0.5">
+                  <span className="text-sm sm:text-lg font-black tracking-tight text-white whitespace-nowrap group-hover:text-amber-300 transition-colors">
+                    {workshopProfile?.tradeName ? (
+                      workshopProfile.tradeName
+                    ) : (
+                      <>Rico <span className="text-amber-400">Auto Mecânica</span></>
+                    )}
                   </span>
                   <span className="hidden sm:inline-flex items-center text-[10px] uppercase font-black tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded">
                     Pro
                   </span>
                 </div>
-                <p className="text-[10px] sm:text-[11px] text-slate-400 truncate flex items-center gap-1">
-                  <span className="text-amber-500/90 font-bold hidden xs:inline">Oficina do Rico</span>
-                  <span className="text-slate-600 hidden xs:inline">•</span>
-                  <span className="font-medium text-slate-300">(21) 96463-2820</span>
-                  <span className="text-slate-600 hidden md:inline">•</span>
-                  <span className="hidden md:inline text-slate-400">Gestão Especializada</span>
-                </p>
+                {/* Telefone e Endereço Visíveis na Logo */}
+                <div className="text-[10px] sm:text-[11px] text-slate-300 flex items-center gap-2 mt-0.5">
+                  <span className="font-bold text-[#fde047] flex items-center gap-1 bg-black/60 px-1.5 py-0.5 rounded border border-[#fde047]/40 shrink-0">
+                    <Phone className="w-3 h-3 text-[#fde047] shrink-0" />
+                    {workshopProfile?.phone || '(21) 96463-2820'}
+                  </span>
+                  <span className="text-slate-300 hidden sm:flex items-center gap-1 min-w-0">
+                    <MapPin className="w-3 h-3 text-amber-400 shrink-0" />
+                    <span className="max-w-[280px] lg:max-w-[340px] truncate font-medium text-slate-300">
+                      {workshopProfile?.address.formatted || 'Rua Barão do Bom Retiro, 1406 - Engenho Novo, Rio de Janeiro - RJ'}
+                    </span>
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -172,6 +200,19 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 <DollarSign className="w-3.5 h-3.5" />
                 Financeiro
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('workshop')}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+                  activeTab === 'workshop'
+                    ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30 font-bold'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                }`}
+              >
+                <Building2 className="w-3.5 h-3.5" />
+                Oficina
               </button>
 
               <a
@@ -388,6 +429,23 @@ export const Header: React.FC<HeaderProps> = ({
 
             {/* Ações do Drawer */}
             <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileDrawerOpen(false);
+                  setActiveTab('workshop');
+                }}
+                className="w-full flex items-center justify-between p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold text-xs hover:bg-amber-500/25 transition-colors"
+              >
+                <div className="flex items-center gap-2.5">
+                  <Building2 className="w-4 h-4 text-amber-400" />
+                  <span>Perfil & Dados da Oficina (CNPJ / Pix / Endereço)</span>
+                </div>
+                <span className="text-[10px] font-mono font-bold bg-amber-500/20 px-1.5 py-0.5 rounded">
+                  Editar
+                </span>
+              </button>
+
               <a
                 href="/fluxo-operacional.html"
                 target="_blank"

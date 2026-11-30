@@ -39,6 +39,7 @@ export const ReceiptDocument = forwardRef<HTMLDivElement, ReceiptDocumentProps>(
     const warranty = getOrderWarranty(order);
     const isActuallyQuotationStatus = order.status === 'orcamento' || order.status === 'aguardando_aprovacao';
     const quotation = isActuallyQuotationStatus && isQuotation !== false;
+    const workshop = StorageService.getWorkshopProfile();
 
     const estimatedReturn = estimatedReturnDate || (() => {
       const baseDateStr = order.serviceDate || order.entryDate || toIsoDate(new Date());
@@ -99,45 +100,45 @@ export const ReceiptDocument = forwardRef<HTMLDivElement, ReceiptDocumentProps>(
       >
         {/* Cabeçalho da Oficina */}
         <div className="border-b-2 border-slate-900 pb-4 mb-4 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <img
-              src={logoImg}
-              alt="Oficina do Rico"
-              className="w-40 h-40 object-contain shrink-0 drop-shadow-md"
-              style={{ width: '160px', height: '160px', objectFit: 'contain' }}
-            />
-            <div>
-              <h1 className="text-2xl font-black tracking-tight text-slate-950 uppercase m-0 leading-none">
-                OFICINA DO RICO
-              </h1>
-              <p className="text-xs font-black text-amber-700 m-0 mt-1.5 uppercase tracking-wide">
-                Rico Auto Mecânica
-              </p>
-              <p className="text-[11px] text-slate-700 m-0 mt-1 leading-snug">
-                Manutenção Preventiva, Freios, Suspensão, Injeção Eletrônica & Motores
-              </p>
-              <p className="text-[10.5px] text-slate-600 m-0 mt-1">
-                📍 Rua Barão do Bom Retiro, 1406 - Engenho Novo - Rio de Janeiro - RJ
-              </p>
-              <p className="text-[11px] text-slate-900 font-bold m-0 mt-1 flex items-center gap-1.5">
-                <span>📱 Tel / WhatsApp: (21) 96463-2820</span>
-                <span className="mx-1 text-slate-400">•</span>
-                <span>Mecânico Responsável: Rico</span>
-              </p>
-            </div>
-          </div>
-          <div className="text-right border-l-2 border-slate-200 pl-4 shrink-0">
-            <span className="text-xs uppercase text-slate-500 block font-semibold">
-              {quotation ? 'Orçamento Técnico' : 'Ordem de Serviço'}
-            </span>
-            <span className="text-xl font-mono font-black text-slate-950 block">
-              {order.orderNumber}
-            </span>
-            <span className="text-[10px] text-slate-500 block mt-0.5">
-              Data Entrada: {warranty.formattedEntryDate}
-            </span>
-            {quotation && (
-              <span className="text-[10px] text-amber-800 font-bold block mt-0.5">
+              <div className="flex items-center gap-4">
+                <img
+                  src={logoImg}
+                  alt={workshop.tradeName || 'Oficina do Rico'}
+                  className="w-40 h-40 object-contain shrink-0 drop-shadow-md"
+                  style={{ width: '160px', height: '160px', objectFit: 'contain' }}
+                />
+                <div>
+                  <h1 className="text-2xl font-black tracking-tight text-slate-950 uppercase m-0 leading-none">
+                    {workshop.tradeName || 'OFICINA DO RICO'}
+                  </h1>
+                  <p className="text-xs font-black text-amber-700 m-0 mt-1.5 uppercase tracking-wide">
+                    {workshop.corporateName} • CNPJ: {workshop.cnpj}
+                  </p>
+                  <p className="text-[11px] text-slate-700 m-0 mt-1 leading-snug">
+                    {workshop.specialties || 'Manutenção Preventiva, Freios, Suspensão, Injeção Eletrônica & Motores'}
+                  </p>
+                  <p className="text-[10.5px] text-slate-600 m-0 mt-1">
+                    📍 {workshop.address.formatted || `${workshop.address.street}, ${workshop.address.number} - ${workshop.address.neighborhood} - ${workshop.address.city} - ${workshop.address.state}`}
+                  </p>
+                  <p className="text-[11px] text-slate-900 font-bold m-0 mt-1 flex items-center gap-1.5">
+                    <span>📱 Tel / WhatsApp: {workshop.phone}</span>
+                    <span className="mx-1 text-slate-400">•</span>
+                    <span>Mecânico Responsável: {workshop.technicalResponsible}</span>
+                  </p>
+                </div>
+              </div>
+              <div className="text-right border-l-2 border-slate-200 pl-4 shrink-0">
+                <span className="text-xs uppercase text-slate-500 block font-semibold">
+                  {quotation ? 'Orçamento Técnico' : 'Ordem de Serviço'}
+                </span>
+                <span className="text-xl font-mono font-black text-slate-950 block">
+                  {order.orderNumber}
+                </span>
+                <span className="text-[10px] text-slate-500 block mt-0.5">
+                  Data Entrada: {warranty.formattedEntryDate}
+                </span>
+                {quotation && (
+                  <span className="text-[10px] text-amber-800 font-bold block mt-0.5">
                 Validade: 48 horas
               </span>
             )}
@@ -538,7 +539,7 @@ export const ReceiptDocument = forwardRef<HTMLDivElement, ReceiptDocumentProps>(
               </strong>
               <p className="text-[10px] text-slate-700 mt-0.5 leading-relaxed m-0">
                 Prezado(a) <strong>{client?.name || 'Cliente'}</strong>, salve o WhatsApp comercial da{' '}
-                <strong>Oficina do Rico</strong> (Rico: <strong>(21) 96463-2820</strong>) na sua agenda para acompanhar a
+                <strong>{workshop.tradeName || 'Oficina do Rico'}</strong> ({workshop.technicalResponsible}: <strong>{workshop.phone}</strong>) na sua agenda para acompanhar a
                 garantia legal de 90 dias (válida até <strong>{warranty.formattedExpiryDate}</strong>){estimatedReturn ? `, com previsão para o próximo retorno preventivo em ${estimatedReturn}` : ''}, receber laudos e o
                 histórico preventivo do seu <strong>{vehicle?.brand} {vehicle?.model}</strong>.
               </p>
@@ -559,8 +560,8 @@ export const ReceiptDocument = forwardRef<HTMLDivElement, ReceiptDocumentProps>(
               </span>
             </div>
             <div className="border-t border-slate-400 pt-1 text-center">
-              <span className="block font-bold text-slate-800">Oficina do Rico</span>
-              <span className="text-[9px] text-slate-500">Rico - Responsável Técnico</span>
+              <span className="block font-bold text-slate-800">{workshop.tradeName || 'Oficina do Rico'}</span>
+              <span className="text-[9px] text-slate-500">{workshop.technicalResponsible} - Responsável Técnico</span>
             </div>
           </div>
         </div>
