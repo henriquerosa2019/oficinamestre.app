@@ -87,19 +87,72 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const getStatusBadge = (status: OrderStatus) => {
     switch (status) {
       case 'orcamento':
-        return <span className="bg-slate-700 text-slate-300 text-xs px-2 py-0.5 rounded font-medium">Orçamento</span>;
+        return (
+          <span
+            className="bg-black text-slate-300 border border-slate-700 text-xs px-2.5 py-1 rounded-md font-semibold shadow-sm inline-flex items-center gap-1.5"
+            style={{ backgroundColor: '#000000' }}
+          >
+            Orçamento
+          </span>
+        );
       case 'aguardando_aprovacao':
-        return <span className="bg-amber-500/20 text-amber-400 border border-amber-500/30 text-xs px-2 py-0.5 rounded font-medium">Aguardando Aprovação</span>;
+        return (
+          <span
+            className="bg-black text-yellow-300 border border-yellow-400 text-xs px-2.5 py-1 rounded-md font-bold shadow-sm inline-flex items-center gap-1.5"
+            style={{ backgroundColor: '#000000', color: '#fde047', borderColor: '#fde047' }}
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-yellow-300 shrink-0"></span>
+            Aguardando Aprovação
+          </span>
+        );
       case 'aprovado':
-        return <span className="bg-blue-500/20 text-blue-400 border border-blue-500/30 text-xs px-2 py-0.5 rounded font-medium">Aprovado</span>;
+        return (
+          <span
+            className="bg-black text-sky-400 border border-sky-500 text-xs px-2.5 py-1 rounded-md font-bold shadow-sm inline-flex items-center gap-1.5"
+            style={{ backgroundColor: '#000000' }}
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shrink-0"></span>
+            Aprovado
+          </span>
+        );
       case 'em_andamento':
-        return <span className="bg-purple-500/20 text-purple-400 border border-purple-500/30 text-xs px-2 py-0.5 rounded font-medium animate-pulse">Em Execução</span>;
+        return (
+          <span
+            className="bg-black text-orange-400 border border-orange-500 text-xs px-2.5 py-1 rounded-md font-bold shadow-sm inline-flex items-center gap-1.5"
+            style={{ backgroundColor: '#000000', color: '#fb923c', borderColor: '#f97316' }}
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse shrink-0"></span>
+            Em Execução
+          </span>
+        );
       case 'pronto':
-        return <span className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-xs px-2 py-0.5 rounded font-bold">Pronto para Entrega</span>;
+        return (
+          <span
+            className="bg-black text-emerald-400 border border-emerald-500 text-xs px-2.5 py-1 rounded-md font-bold shadow-sm inline-flex items-center gap-1.5"
+            style={{ backgroundColor: '#000000', color: '#34d399', borderColor: '#10b981' }}
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>
+            Pronto para Entrega
+          </span>
+        );
       case 'finalizado':
-        return <span className="bg-green-500/20 text-green-400 text-xs px-2 py-0.5 rounded font-medium">Finalizada / Paga</span>;
+        return (
+          <span
+            className="bg-black text-green-500 border border-green-600 text-xs px-2.5 py-1 rounded-md font-semibold shadow-sm inline-flex items-center gap-1.5"
+            style={{ backgroundColor: '#000000' }}
+          >
+            Finalizada / Paga
+          </span>
+        );
       default:
-        return <span className="bg-slate-700 text-slate-400 text-xs px-2 py-0.5 rounded">Cancelada</span>;
+        return (
+          <span
+            className="bg-black text-red-400 border border-red-500 text-xs px-2.5 py-1 rounded-md font-medium shadow-sm inline-flex items-center gap-1.5"
+            style={{ backgroundColor: '#000000' }}
+          >
+            Cancelada
+          </span>
+        );
     }
   };
 

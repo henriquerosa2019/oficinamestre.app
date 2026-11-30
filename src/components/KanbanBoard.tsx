@@ -49,12 +49,12 @@ interface KanbanBoardProps {
 }
 
 const KANBAN_COLUMNS: { status: OrderStatus; label: string; color: string; badgeClass: string }[] = [
-  { status: 'orcamento', label: '1. Orçamento / Recepção', color: 'border-slate-700', badgeClass: 'bg-slate-800 text-slate-300' },
-  { status: 'aguardando_aprovacao', label: '2. Aguardando Aprovação', color: 'border-amber-500/50', badgeClass: 'bg-amber-500/20 text-amber-400 border border-amber-500/30' },
-  { status: 'aprovado', label: '3. Aprovado / Peças', color: 'border-blue-500/50', badgeClass: 'bg-blue-500/20 text-blue-400 border border-blue-500/30' },
-  { status: 'em_andamento', label: '4. Em Execução no Pátio', color: 'border-purple-500/50', badgeClass: 'bg-purple-500/20 text-purple-400 border border-purple-500/30' },
-  { status: 'pronto', label: '5. Pronto para Retirada', color: 'border-emerald-500/50', badgeClass: 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' },
-  { status: 'finalizado', label: '6. Entregue / Faturado', color: 'border-green-800', badgeClass: 'bg-green-900/30 text-green-400 border border-green-700/50' },
+  { status: 'orcamento', label: '1. Orçamento / Recepção', color: 'border-slate-700', badgeClass: 'bg-black text-slate-300 border border-slate-700 font-semibold' },
+  { status: 'aguardando_aprovacao', label: '2. Aguardando Aprovação', color: 'border-yellow-400/50', badgeClass: 'bg-black text-yellow-300 border border-yellow-300 font-bold' },
+  { status: 'aprovado', label: '3. Aprovado / Peças', color: 'border-blue-500/50', badgeClass: 'bg-black text-sky-400 border border-sky-500 font-bold' },
+  { status: 'em_andamento', label: '4. Em Execução no Pátio', color: 'border-orange-500/50', badgeClass: 'bg-black text-orange-400 border border-orange-500 font-bold' },
+  { status: 'pronto', label: '5. Pronto para Retirada', color: 'border-emerald-500/50', badgeClass: 'bg-black text-emerald-400 border border-emerald-500 font-bold' },
+  { status: 'finalizado', label: '6. Entregue / Faturado', color: 'border-green-800', badgeClass: 'bg-black text-emerald-500 border border-emerald-600/80 font-semibold' },
 ];
 
 export const KanbanBoard: React.FC<KanbanBoardProps> = ({
@@ -964,9 +964,53 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                           {mechanic?.name || 'Não atribuído'}
                         </td>
                         <td className="py-3 px-4">
-                          <span className="text-xs px-2 py-0.5 rounded bg-slate-800 border border-slate-700 capitalize font-medium">
-                            {order.status.replace('_', ' ')}
-                          </span>
+                          {order.status === 'em_andamento' ? (
+                            <span
+                              className="bg-black text-orange-400 border border-orange-500 text-xs px-2.5 py-0.5 rounded-md font-bold shadow-sm inline-flex items-center gap-1"
+                              style={{ backgroundColor: '#000000', color: '#fb923c', borderColor: '#f97316' }}
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse shrink-0"></span>
+                              Em Execução
+                            </span>
+                          ) : order.status === 'pronto' ? (
+                            <span
+                              className="bg-black text-emerald-400 border border-emerald-500 text-xs px-2.5 py-0.5 rounded-md font-bold shadow-sm inline-flex items-center gap-1"
+                              style={{ backgroundColor: '#000000', color: '#34d399', borderColor: '#10b981' }}
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>
+                              Pronto para Entrega
+                            </span>
+                          ) : order.status === 'aguardando_aprovacao' ? (
+                            <span
+                              className="bg-black text-yellow-300 border border-yellow-300 text-xs px-2.5 py-0.5 rounded-md font-bold shadow-sm inline-flex items-center gap-1"
+                              style={{ backgroundColor: '#000000', color: '#fde047', borderColor: '#fde047' }}
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full bg-yellow-300 shrink-0"></span>
+                              Aguardando Aprovação
+                            </span>
+                          ) : order.status === 'aprovado' ? (
+                            <span
+                              className="bg-black text-sky-400 border border-sky-500 text-xs px-2.5 py-0.5 rounded-md font-bold shadow-sm inline-flex items-center gap-1"
+                              style={{ backgroundColor: '#000000' }}
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shrink-0"></span>
+                              Aprovado
+                            </span>
+                          ) : order.status === 'finalizado' ? (
+                            <span
+                              className="bg-black text-green-500 border border-green-600 text-xs px-2.5 py-0.5 rounded-md font-semibold shadow-sm inline-block"
+                              style={{ backgroundColor: '#000000' }}
+                            >
+                              Finalizada / Paga
+                            </span>
+                          ) : (
+                            <span
+                              className="text-xs px-2.5 py-0.5 rounded-md bg-black border border-slate-700 text-slate-300 capitalize font-medium inline-block"
+                              style={{ backgroundColor: '#000000' }}
+                            >
+                              {order.status.replace('_', ' ')}
+                            </span>
+                          )}
                         </td>
                         <td className="py-3 px-4">
                           {warranty.hasServiceDate ? (
