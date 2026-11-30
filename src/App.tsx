@@ -24,6 +24,7 @@ import { FinancialView } from './components/FinancialView';
 import { PreventiveMaintenanceView } from './components/PreventiveMaintenanceView';
 import { OrderModal } from './components/OrderModal';
 import { ReceiptPrintModal } from './components/ReceiptPrintModal';
+import { MechanicWorksheetModal } from './components/MechanicWorksheetModal';
 
 export const App: React.FC = () => {
   // Estado de Navegação
@@ -43,6 +44,9 @@ export const App: React.FC = () => {
   // Estados dos Modais
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
   const [editingOrder, setEditingOrder] = useState<ServiceOrder | null>(null);
+
+  const [isMechanicModalOpen, setIsMechanicModalOpen] = useState(false);
+  const [mechanicOrder, setMechanicOrder] = useState<ServiceOrder | null>(null);
 
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
   const [receiptOrder, setReceiptOrder] = useState<ServiceOrder | null>(null);
@@ -90,6 +94,30 @@ export const App: React.FC = () => {
   const handleOpenExistingOrder = (order: ServiceOrder) => {
     setEditingOrder(order);
     setIsOrderModalOpen(true);
+  };
+
+  const handleOpenMechanicOrder = (order: ServiceOrder) => {
+    setMechanicOrder(order);
+    setIsMechanicModalOpen(true);
+  };
+
+  const handleOpenFullOrderFromMechanic = (order: ServiceOrder) => {
+    setIsMechanicModalOpen(false);
+    setMechanicOrder(null);
+    setEditingOrder(order);
+    setIsOrderModalOpen(true);
+  };
+
+  const handleSaveMechanicOrder = (savedOrder: ServiceOrder) => {
+    // Se a ordem for aprovada, executada ou finalizada, desconta peças do estoque
+    if (['aprovado', 'em_andamento', 'pronto', 'finalizado'].includes(savedOrder.status)) {
+      StorageService.deductStockForOrder(savedOrder);
+      setParts(StorageService.getParts());
+    }
+
+    StorageService.saveOrder(savedOrder);
+    setOrders(StorageService.getOrders());
+    setMechanicOrder(savedOrder);
   };
 
   const handleSaveOrder = (savedOrder: ServiceOrder) => {
@@ -589,7 +617,7 @@ export const App: React.FC = () => {
             clients={clients}
             vehicles={vehicles}
             purchases={purchases}
-            onOpenOrder={handleOpenExistingOrder}
+            onOpenOrder={handleOpenMechanicOrder}
             onNavigateTab={setActiveTab}
             onNewOrder={handleOpenNewOrder}
             onPayPurchaseInstallment={handlePayPurchaseInstallment}
@@ -682,6 +710,25 @@ export const App: React.FC = () => {
           onQuickCheckout={handleQuickCheckout}
           onSaveClient={handleSaveClient}
           onSaveVehicle={handleSaveVehicle}
+        />
+      )}
+
+      {/* Modal Operacional do Mecânico (Pátio da Oficina) */}
+      {isMechanicModalOpen && mechanicOrder && (
+        <MechanicWorksheetModal
+          key={`mechanic-${mechanicOrder.id}-${mechanicOrder.status}`}
+          isOpen={isMechanicModalOpen}
+          onClose={() => {
+            setIsMechanicModalOpen(false);
+            setMechanicOrder(null);
+          }}
+          order={mechanicOrder}
+          client={clients.find((c) => c.id === mechanicOrder.clientId)}
+          vehicle={vehicles.find((v) => v.id === mechanicOrder.vehicleId)}
+          mechanic={mechanics.find((m) => m.id === mechanicOrder.mechanicId) || mechanics[0]}
+          availableParts={parts}
+          onSaveOrder={handleSaveMechanicOrder}
+          onOpenFullOrderModal={handleOpenFullOrderFromMechanic}
         />
       )}
 

@@ -556,7 +556,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           R$ {order.netTotal.toFixed(2)}
                         </div>
                         <div className="text-[10px] text-slate-400">
-                          Lucro: R$ {order.netProfit.toFixed(2)}
+                          {order.services.length} serv • {order.parts.length} peça{order.parts.length !== 1 ? 's' : ''}
                         </div>
                       </div>
 

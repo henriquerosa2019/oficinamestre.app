@@ -134,6 +134,7 @@ export interface OrderPartItem {
   unitCost: number;
   unitPrice: number;
   total: number;
+  status?: 'separada' | 'aguardando' | 'aplicada';
 }
 
 export interface OrderServiceItem {
@@ -144,6 +145,7 @@ export interface OrderServiceItem {
   price: number;
   commissionRate: number;
   commissionValue: number;
+  completed?: boolean;
 }
 
 export interface DamagePoint {
@@ -175,6 +177,14 @@ export type PaymentMethod = 'dinheiro' | 'pix' | 'cartao_credito' | 'cartao_debi
 
 export type PartsSupplyMode = 'oficina' | 'cliente_todas' | 'cliente_parcial';
 
+export interface ExitInspection {
+  testDriveDone?: boolean;
+  noLeaksOrTools?: boolean;
+  cabinClean?: boolean;
+  fluidsChecked?: boolean;
+  notesForReception?: string;
+}
+
 export interface ServiceOrder {
   id: string;
   orderNumber: string;
@@ -184,6 +194,8 @@ export interface ServiceOrder {
   status: OrderStatus;
   complaintDescription: string; // Sintoma / O que o cliente relatou
   technicalDiagnostic?: string; // Parecer do mecânico
+  mechanicNotes?: string; // Observação / Achados operacionais do mecânico
+  exitInspection?: ExitInspection; // Checklist rápido de saída e conferência
   checklist: VehicleChecklist;
   parts: OrderPartItem[];
   services: OrderServiceItem[];
