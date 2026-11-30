@@ -531,6 +531,38 @@ body {
   .clean-app > header nav a[href="/fluxo-operacional.html"] { display: none; }
   .clean-app > header img { width: 48px !important; height: 48px !important; }
   .clean-app > header p { display: none; }
-  .clean-app > header nav { gap: 0 !important; }
   .clean-app > header nav button { gap: 5px !important; padding-inline: 6px !important; font-size: 11px !important; }
 }
+
+/* Destaque em Fundo Preto com Fontes Amarelo Limão: Vencimentos, Pátio e Estoque Baixo */
+.clean-app > main .highlight-black-lemon,
+.clean-app > main [class*="highlight-black-lemon"],
+.highlight-black-lemon {
+  background-color: #000000 !important;
+  background: #000000 !important;
+  border-color: #fde047 !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.6), 0 0 15px rgba(253, 224, 71, 0.12) !important;
+  color: #fde047 !important;
+}
+
+.clean-app > main .highlight-black-lemon [class*="text-white"],
+.clean-app > main .highlight-black-lemon [class*="text-slate-100"],
+.clean-app > main .highlight-black-lemon h3,
+.clean-app > main .highlight-black-lemon h4,
+.clean-app > main .highlight-black-lemon .title-lemon {
+  color: #fde047 !important;
+}
+
+.clean-app > main .highlight-black-lemon [class*="text-slate-400"],
+.clean-app > main .highlight-black-lemon p,
+.clean-app > main .highlight-black-lemon .subtitle-lemon {
+  color: #fef08a !important;
+}
+
+.clean-app > main .highlight-black-lemon .inner-black-box,
+.clean-app > main .highlight-black-lemon [class*="inner-black-box"] {
+  background-color: #0a0a0a !important;
+  background: #0a0a0a !important;
+  border-color: rgba(253, 224, 71, 0.25) !important;
+}
+

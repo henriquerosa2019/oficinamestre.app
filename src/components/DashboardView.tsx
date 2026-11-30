@@ -241,15 +241,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Alertas de Vencimento de Notas Fiscais (NF-e de Fornecedores) */}
       {urgentInvoices.length > 0 && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-lg relative overflow-hidden">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-800 gap-2 mb-3">
+        <div
+          className="highlight-black-lemon rounded-2xl p-4 sm:p-5 shadow-xl relative overflow-hidden border"
+          style={{ backgroundColor: '#000000', borderColor: '#fde047' }}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b gap-2 mb-3" style={{ borderColor: 'rgba(253, 224, 71, 0.25)' }}>
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center font-bold">
-                <AlertTriangle className="w-5 h-5 text-amber-400" />
+              <div
+                className="w-8 h-8 rounded-lg flex items-center justify-center font-bold border"
+                style={{ backgroundColor: '#171717', color: '#fde047', borderColor: 'rgba(253, 224, 71, 0.4)' }}
+              >
+                <AlertTriangle className="w-5 h-5 text-yellow-300" style={{ color: '#fde047' }} />
               </div>
               <div>
-                <h3 className="text-sm font-black text-white flex flex-wrap items-center gap-2">
-                  <span>Vencimento de Notas Fiscais (NF-e Fornecedores)</span>
+                <h3
+                  className="text-sm font-black flex flex-wrap items-center gap-2"
+                  style={{ color: '#fde047' }}
+                >
+                  <span style={{ color: '#fde047' }}>Vencimento de Notas Fiscais (NF-e Fornecedores)</span>
                   {todayCount > 0 && (
                     <span className="animate-pulse bg-amber-500/30 text-amber-300 border-2 border-amber-400 px-2 py-0.5 rounded-full text-[10px] font-black shadow-sm">
                       ⚠️ {todayCount} VENCE{todayCount > 1 ? 'M' : ''} HOJE
@@ -264,7 +273,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </span>
                   )}
                 </h3>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-[11px]" style={{ color: '#fef08a' }}>
                   Notas com parcelas pendentes de autopeças necessitando de quitação
                 </p>
               </div>
@@ -272,10 +281,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
             <button
               onClick={() => onNavigateTab('parts')}
-              className="text-xs text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1 transition-colors shrink-0"
+              className="text-xs font-bold flex items-center gap-1 transition-colors shrink-0 hover:brightness-125"
+              style={{ color: '#fde047' }}
             >
               Ver todas as compras no Estoque
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="w-3.5 h-3.5" style={{ color: '#fde047' }} />
             </button>
           </div>
 
@@ -292,15 +302,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   key={purchase.id}
                   className={`p-3.5 rounded-xl border flex flex-col justify-between transition-all ${
                     isVenceHoje
-                      ? 'bg-amber-500/10 border-2 border-amber-400 shadow-lg shadow-amber-500/10'
+                      ? 'border-2 border-amber-400'
                       : isVencida
-                      ? 'bg-red-950/20 border-red-500/60'
-                      : 'bg-orange-950/20 border-orange-500/40'
+                      ? 'border border-red-500/60'
+                      : 'border border-yellow-400/30'
                   }`}
+                  style={{ backgroundColor: '#0a0a0a' }}
                 >
                   <div>
                     <div className="flex items-center justify-between gap-1 mb-1.5">
-                      <span className="font-mono text-xs font-black text-amber-400">
+                      <span className="font-mono text-xs font-black" style={{ color: '#fde047' }}>
                         NF-e {purchase.nfeNumber}
                       </span>
                       {isVenceHoje ? (
@@ -321,20 +332,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       )}
                     </div>
 
-                    <h4 className="text-xs font-bold text-white truncate">
+                    <h4 className="text-xs font-bold truncate" style={{ color: '#fde047' }}>
                       {purchase.supplierName}
                     </h4>
 
                     <div className="mt-2 flex items-center justify-between text-xs font-mono">
-                      <span className="text-slate-400 text-[11px]">
+                      <span className="text-[11px]" style={{ color: '#e2e8f0' }}>
                         Parc. {next.installmentNumber}/{purchase.totalInstallmentsCount}:
                       </span>
-                      <span className="font-black text-white text-sm">
+                      <span className="font-black text-sm" style={{ color: '#fde047' }}>
                         R$ {next.amount.toFixed(2)}
                       </span>
                     </div>
 
-                    <div className="text-[10px] text-slate-400 mt-0.5 font-mono">
+                    <div className="text-[10px] mt-0.5 font-mono" style={{ color: '#fef08a' }}>
                       Vencimento: {analysis.dueDateFormatted}
                     </div>
                   </div>
@@ -343,7 +354,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onNavigateTab('parts')}
-                      className="text-[11px] text-slate-400 hover:text-white transition-colors"
+                      className="text-[11px] hover:underline transition-colors"
+                      style={{ color: '#fde047' }}
                     >
                       Ver detalhes
                     </button>
@@ -372,33 +384,41 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* Grid Principal: Pátio em Tempo Real & Alertas de Estoque */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Pátio & Ordens Ativas (2 colunas) */}
-        <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
+        <div
+          className="lg:col-span-2 highlight-black-lemon rounded-xl p-5 shadow-xl border"
+          style={{ backgroundColor: '#000000', borderColor: '#fde047' }}
+        >
+          <div className="flex items-center justify-between mb-4 pb-3 border-b" style={{ borderColor: 'rgba(253, 224, 71, 0.25)' }}>
             <div>
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <Car className="w-4 h-4 text-amber-400" />
-                Pátio da Oficina (Veículos em Andamento)
+              <h3
+                className="text-base font-bold flex items-center gap-2"
+                style={{ color: '#fde047' }}
+              >
+                <Car className="w-4 h-4 text-yellow-300" style={{ color: '#fde047' }} />
+                <span style={{ color: '#fde047' }}>Pátio da Oficina (Veículos em Andamento)</span>
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs" style={{ color: '#fef08a' }}>
                 Ordens abertas que necessitam de atenção ou liberação
               </p>
             </div>
             <button
               onClick={() => onNavigateTab('orders')}
-              className="text-xs text-amber-400 hover:text-amber-300 font-semibold flex items-center gap-1 transition-colors"
+              className="text-xs font-semibold flex items-center gap-1 transition-colors hover:brightness-125"
+              style={{ color: '#fde047' }}
             >
               Ver Kanban Completo
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="w-3.5 h-3.5" style={{ color: '#fde047' }} />
             </button>
           </div>
 
           <div className="space-y-3">
             {activeOrders.length === 0 ? (
-              <div className="text-center py-8 text-slate-500 text-sm">
+              <div className="text-center py-8 text-sm" style={{ color: '#94a3b8' }}>
                 Nenhum veículo em andamento no pátio no momento.
                 <button
                   onClick={onNewOrder}
-                  className="block mx-auto mt-2 text-xs font-bold text-amber-400 hover:underline"
+                  className="block mx-auto mt-2 text-xs font-bold hover:underline"
+                  style={{ color: '#fde047' }}
                 >
                   + Abrir Nova Ordem de Serviço
                 </button>
@@ -412,32 +432,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <div
                     key={order.id}
                     onClick={() => onOpenOrder(order)}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 bg-slate-800/70 hover:bg-slate-800 border border-slate-700/60 rounded-xl cursor-pointer transition-all hover:border-slate-600 gap-3"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 border rounded-xl cursor-pointer transition-all gap-3 hover:border-yellow-400/50"
+                    style={{ backgroundColor: '#0a0a0a', borderColor: 'rgba(253, 224, 71, 0.25)' }}
                   >
                     <div className="flex items-center gap-3">
-                      <div className="w-12 h-10 rounded-lg bg-slate-950 border border-slate-700 flex flex-col items-center justify-center font-mono">
+                      <div
+                        className="w-12 h-10 rounded-lg border flex flex-col items-center justify-center font-mono"
+                        style={{ backgroundColor: '#000000', borderColor: 'rgba(253, 224, 71, 0.4)' }}
+                      >
                         <span className="text-[9px] text-slate-400 leading-none">BR</span>
-                        <span className="text-xs font-bold text-white tracking-wider">
+                        <span className="text-xs font-bold tracking-wider" style={{ color: '#fde047' }}>
                           {vehicle?.plate || 'S/PLACA'}
                         </span>
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-sm text-white">
+                          <span className="font-bold text-sm" style={{ color: '#fde047' }}>
                             {vehicle?.brand} {vehicle?.model}
                           </span>
                           <span className="text-xs text-slate-400">({order.orderNumber})</span>
                         </div>
                         <p className="text-xs text-slate-400">
-                          Cliente: <span className="text-slate-300">{client?.name || 'Cliente'}</span>
+                          Cliente: <span className="font-medium" style={{ color: '#e2e8f0' }}>{client?.name || 'Cliente'}</span>
                         </p>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between sm:justify-end gap-3 border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-700/50">
+                    <div className="flex items-center justify-between sm:justify-end gap-3 border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-800">
                       <div>{getStatusBadge(order.status)}</div>
                       <div className="text-right">
-                        <div className="text-sm font-black text-amber-400">
+                        <div className="text-sm font-black" style={{ color: '#fde047' }}>
                           R$ {order.netTotal.toFixed(2)}
                         </div>
                         <div className="text-[10px] text-slate-400">
@@ -469,48 +493,59 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* Coluna Direita: Alertas de Peças & Estoque */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-sm flex flex-col justify-between">
+        <div
+          className="highlight-black-lemon rounded-xl p-5 shadow-xl border flex flex-col justify-between"
+          style={{ backgroundColor: '#000000', borderColor: '#fde047' }}
+        >
           <div>
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center justify-between mb-4 pb-3 border-b" style={{ borderColor: 'rgba(253, 224, 71, 0.25)' }}>
               <div>
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-400" />
-                  Peças com Estoque Baixo
+                <h3
+                  className="text-base font-bold flex items-center gap-2"
+                  style={{ color: '#fde047' }}
+                >
+                  <AlertTriangle className="w-4 h-4 text-yellow-300" style={{ color: '#fde047' }} />
+                  <span style={{ color: '#fde047' }}>Peças com Estoque Baixo</span>
                 </h3>
-                <p className="text-xs text-slate-400">Itens no limite ou abaixo do mínimo</p>
+                <p className="text-xs" style={{ color: '#fef08a' }}>Itens no limite ou abaixo do mínimo</p>
               </div>
-              <span className="bg-amber-500/20 text-amber-400 font-bold text-xs px-2 py-0.5 rounded-full">
+              <span
+                className="font-black text-xs px-2.5 py-0.5 rounded-full border shadow-sm"
+                style={{ backgroundColor: '#000000', color: '#fde047', borderColor: '#fde047' }}
+              >
                 {lowStockParts.length}
               </span>
             </div>
 
             <div className="space-y-2.5">
               {lowStockParts.length === 0 ? (
-                <div className="text-center py-6 text-slate-500 text-xs flex flex-col items-center gap-2">
-                  <CheckCircle2 className="w-6 h-6 text-emerald-500" />
-                  Estoque de peças 100% regularizado!
+                <div className="text-center py-6 text-xs flex flex-col items-center gap-2" style={{ color: '#94a3b8' }}>
+                  <CheckCircle2 className="w-6 h-6 text-emerald-400" />
+                  <span style={{ color: '#e2e8f0' }}>Estoque de peças 100% regularizado!</span>
                 </div>
               ) : (
                 lowStockParts.map((part) => (
                   <div
                     key={part.id}
-                    className="p-2.5 bg-slate-800/80 border border-slate-700/80 rounded-lg flex items-center justify-between text-xs"
+                    className="p-2.5 border rounded-lg flex items-center justify-between text-xs"
+                    style={{ backgroundColor: '#0a0a0a', borderColor: 'rgba(253, 224, 71, 0.25)' }}
                   >
                     <div className="truncate pr-2">
-                      <div className="font-semibold text-slate-200 truncate">{part.description}</div>
+                      <div className="font-semibold truncate" style={{ color: '#fde047' }}>
+                        {part.description}
+                      </div>
                       <div className="text-[11px] text-slate-400">
-                        Cód: {part.code} | {part.brand}
+                        Cód: <span className="font-mono text-slate-300">{part.code}</span> | {part.brand}
                       </div>
                     </div>
                     <div className="text-right shrink-0">
                       <div
-                        className={`font-black ${
-                          part.currentStock === 0 ? 'text-red-400' : 'text-amber-400'
-                        }`}
+                        className="font-black"
+                        style={{ color: part.currentStock === 0 ? '#ef4444' : '#fde047' }}
                       >
                         {part.currentStock} {part.unit}
                       </div>
-                      <div className="text-[10px] text-slate-500">Mín: {part.minStock}</div>
+                      <div className="text-[10px] text-slate-400">Mín: {part.minStock}</div>
                     </div>
                   </div>
                 ))
@@ -518,13 +553,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
           </div>
 
-          <div className="mt-5 pt-4 border-t border-slate-800">
+          <div className="mt-5 pt-4 border-t" style={{ borderColor: 'rgba(253, 224, 71, 0.25)' }}>
             <button
               onClick={() => onNavigateTab('parts')}
-              className="w-full py-2.5 px-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg text-xs flex items-center justify-center gap-2 shadow-sm transition-all"
+              className="w-full py-2.5 px-3 font-black rounded-lg text-xs flex items-center justify-center gap-2 shadow-md transition-all active:scale-98"
+              style={{ backgroundColor: '#fde047', color: '#000000' }}
             >
-              <Package className="w-4 h-4" />
-              Importar XML de Autopeças (NF-e)
+              <Package className="w-4 h-4 text-black stroke-[2.5]" />
+              <span>Importar XML de Autopeças (NF-e)</span>
             </button>
           </div>
         </div>
