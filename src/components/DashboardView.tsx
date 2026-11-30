@@ -249,7 +249,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
               <div>
                 <h3 className="text-sm font-black text-white flex flex-wrap items-center gap-2">
-                  <span>Vencimento de Notas Fiscais (NF-e Fornecedores)</span>
+                  <span
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-black shadow-sm"
+                    style={{ backgroundColor: '#000000', color: '#fde047', border: '1px solid rgba(253, 224, 71, 0.5)' }}
+                  >
+                    Vencimento de Notas Fiscais (NF-e Fornecedores)
+                  </span>
                   {todayCount > 0 && (
                     <span className="animate-pulse bg-amber-500/30 text-amber-300 border-2 border-amber-400 px-2 py-0.5 rounded-full text-[10px] font-black shadow-sm">
                       ⚠️ {todayCount} VENCE{todayCount > 1 ? 'M' : ''} HOJE
@@ -375,9 +380,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-sm">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <Car className="w-4 h-4 text-amber-400" />
-                Pátio da Oficina (Veículos em Andamento)
+              <h3 className="text-base font-bold flex items-center gap-2">
+                <span
+                  className="inline-flex items-center gap-2 px-3 py-1 rounded-lg text-sm font-black shadow-sm"
+                  style={{ backgroundColor: '#000000', color: '#fde047', border: '1px solid rgba(253, 224, 71, 0.5)' }}
+                >
+                  <Car className="w-4 h-4 text-yellow-300" style={{ color: '#fde047' }} />
+                  Pátio da Oficina (Veículos em Andamento)
+                </span>
               </h3>
               <p className="text-xs text-slate-400">
                 Ordens abertas que necessitam de atenção ou liberação
@@ -473,9 +483,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div>
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-400" />
-                  Peças com Estoque Baixo
+                <h3 className="text-base font-bold flex items-center gap-2">
+                  <span
+                    className="inline-flex items-center gap-2 px-3 py-1 rounded-lg text-sm font-black shadow-sm"
+                    style={{ backgroundColor: '#000000', color: '#fde047', border: '1px solid rgba(253, 224, 71, 0.5)' }}
+                  >
+                    <AlertTriangle className="w-4 h-4 text-yellow-300" style={{ color: '#fde047' }} />
+                    Peças com Estoque Baixo
+                  </span>
                 </h3>
                 <p className="text-xs text-slate-400">Itens no limite ou abaixo do mínimo</p>
               </div>
