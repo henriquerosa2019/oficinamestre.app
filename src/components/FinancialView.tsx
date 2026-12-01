@@ -281,7 +281,13 @@ export const FinancialView: React.FC<FinancialViewProps> = ({
         (t.installmentInfo && t.installmentInfo.toLowerCase().includes(term))
       );
     })
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    .sort((a, b) => {
+      // Mais recentes primeiro: pagamentos aparecem pela data em que foram pagos
+      const da = a.paymentDate ? `${a.paymentDate}T23:59:59` : a.createdAt;
+      const db = b.paymentDate ? `${b.paymentDate}T23:59:59` : b.createdAt;
+      const diff = new Date(db).getTime() - new Date(da).getTime();
+      return diff !== 0 ? diff : new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
 
   return (
     <div className="space-y-6">

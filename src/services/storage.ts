@@ -1119,34 +1119,67 @@ export const StorageService = {
 
     this.savePurchase(purchase);
 
-    // Marca também a transação financeira vinculada como paga com a data de pagamento
+    // Marca a transacao financeira da parcela como paga (uma transacao por parcela)
     const transactions = this.getTransactions();
-    const matchingTx = transactions.find(
+    const label = `Parcela ${installmentNumber}/${purchase.totalInstallmentsCount}`;
+    const linked = transactions.filter(
       (t) =>
-        t.supplierPurchaseId === purchaseId ||
-        (t.description.includes(purchase.nfeNumber) && t.type === 'despesa')
+        t.type === 'despesa' &&
+        (t.supplierPurchaseId === purchaseId ||
+          (!t.supplierPurchaseId && t.description.includes(purchase.nfeNumber)))
     );
+    const matchingTx =
+      linked.find((t) => t.status === 'pendente' && t.installmentInfo === label) ||
+      linked.find((t) => t.status === 'pendente');
+
     if (matchingTx) {
       matchingTx.status = 'pago';
       matchingTx.paymentDate = finalDateOnly;
-      setToStorage(STORAGE_KEYS.TRANSACTIONS, transactions);
+      matchingTx.amount = inst.amount;
+      matchingTx.installmentInfo = label;
+      matchingTx.dueDate = inst.dueDate;
+      matchingTx.supplierPurchaseId = purchaseId;
     } else {
-      const newTx: FinancialTransaction = {
+      transactions.unshift({
         id: 'trx-pur-' + Date.now(),
         type: 'despesa',
         category: 'Peças',
-        description: `Pgto Parc. ${installmentNumber}/${purchase.totalInstallmentsCount} NF-e ${purchase.nfeNumber} (${purchase.supplierName})`,
+        description: `Boleto ${purchase.supplierName} - NF-e ${purchase.nfeNumber}`,
         amount: inst.amount,
         dueDate: inst.dueDate,
         paymentDate: finalDateOnly,
         status: 'pago',
         paymentMethod: 'pix',
         supplierPurchaseId: purchaseId,
+        installmentInfo: label,
         createdAt: finalPaidIso,
-      };
-      transactions.unshift(newTx);
-      setToStorage(STORAGE_KEYS.TRANSACTIONS, transactions);
+      } as FinancialTransaction);
     }
+
+    // Garante uma conta a pagar pendente para cada parcela ainda em aberto
+    purchase.installments
+      .filter((i) => i.status !== 'pago')
+      .forEach((i) => {
+        const iLabel = `Parcela ${i.installmentNumber}/${purchase.totalInstallmentsCount}`;
+        const exists = transactions.some(
+          (t) => t.supplierPurchaseId === purchaseId && t.installmentInfo === iLabel
+        );
+        if (!exists) {
+          transactions.push({
+            id: `trx-pur-${purchaseId}-${i.installmentNumber}`,
+            type: 'despesa',
+            category: 'Peças',
+            description: `Boleto ${purchase.supplierName} - NF-e ${purchase.nfeNumber}`,
+            amount: i.amount,
+            dueDate: i.dueDate,
+            status: 'pendente',
+            supplierPurchaseId: purchaseId,
+            installmentInfo: iLabel,
+            createdAt: new Date().toISOString(),
+          } as FinancialTransaction);
+        }
+      });
+    setToStorage(STORAGE_KEYS.TRANSACTIONS, transactions);
   },
 
   // Services Catalog
