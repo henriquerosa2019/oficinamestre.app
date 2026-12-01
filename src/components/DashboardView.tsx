@@ -527,7 +527,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <div
                     key={order.id}
                     onClick={() => onOpenOrder(order)}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 bg-slate-800/70 hover:bg-slate-800 border border-slate-700/60 rounded-xl cursor-pointer transition-all hover:border-slate-600 gap-3"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 bg-slate-800/70 hover:bg-slate-800 card-uniform rounded-xl cursor-pointer transition-all gap-3"
                   >
                     <div className="flex items-center gap-3">
                       <div className="w-12 h-10 rounded-lg bg-slate-950 border border-slate-700 flex flex-col items-center justify-center font-mono">
@@ -614,7 +614,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 lowStockParts.map((part) => (
                   <div
                     key={part.id}
-                    className="p-2.5 bg-slate-800/80 border border-slate-700/80 rounded-lg flex items-center justify-between text-xs"
+                    className="p-2.5 bg-slate-800/80 card-uniform rounded-xl flex items-center justify-between text-xs"
                   >
                     <div className="truncate pr-2">
                       <div className="font-semibold text-slate-200 truncate">{part.description}</div>

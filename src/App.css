@@ -552,3 +552,11 @@ body {
   border-color: rgba(234, 88, 12, 0.85) !important;
 }
 
+
+/* Borda padronizada para cards (veiculos do patio, estoque baixo, kanban) */
+:root { --app-border-strong: #c3ccd6; }
+.clean-app > main .card-uniform,
+.clean-app > main .card-uniform:hover {
+  border: 1px solid var(--app-border-strong) !important;
+}
+

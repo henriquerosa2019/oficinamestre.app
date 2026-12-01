@@ -648,7 +648,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                           key={order.id}
                           onClick={() => onOpenOrder(order)}
                           className={`bg-slate-800/80 hover:bg-slate-800 border ${
-                            matchInfo.matches && searchTerm.trim() ? 'border-amber-500/80 ring-1 ring-amber-500/30' : column.color
+                            matchInfo.matches && searchTerm.trim() ? 'border-amber-500/80 ring-1 ring-amber-500/30' : 'card-uniform'
                           } rounded-xl p-3 cursor-pointer shadow-sm transition-all hover:scale-[1.01] hover:shadow-md group`}
                         >
                           {/* Topo do Card: Número OS & Placa */}
