@@ -5,7 +5,7 @@
       "destination": "/fluxo-operacional.html"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
   ]

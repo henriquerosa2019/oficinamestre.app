@@ -1,0 +1,1170 @@
+import 'dotenv/config';
+import crypto from 'node:crypto';
+import express from 'express';
+import type { NextFunction, Request, Response, Router } from 'express';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+
+const WORKSHOP_ID = 'workshop-1';
+const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+const EPHEMERAL_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
+
+function getSessionSecret(): string {
+  const explicit = process.env.SESSION_SECRET?.trim();
+  if (explicit) return explicit;
+  const seed = [
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || '',
+    process.env.WORKSHOP_ADMIN_PASSCODE?.trim() || '',
+    process.env.SUPABASE_URL?.trim() || '',
+  ].join(':');
+  if (seed !== '::') {
+    return crypto.createHash('sha256').update(`oficinamestre-session:${seed}`).digest('hex');
+  }
+  return EPHEMERAL_SESSION_SECRET;
+}
+
+const DEFAULT_WORKSHOP_ROW = {
+  id: WORKSHOP_ID,
+  trade_name: 'Rico Auto Mecânica',
+  corporate_name: 'Henrique César Madureira Arantes',
+  cnpj: '49.430.991/0001-31',
+  state_registration: 'Isento',
+  phone: '(21) 96463-2820',
+  email: 'contato@oficinamestre.com.br',
+  address_street: 'Rua Barão do Bom Retiro',
+  address_number: '1406',
+  address_complement: 'Loja e Galpão',
+  address_neighborhood: 'Engenho Novo',
+  address_city: 'Rio de Janeiro',
+  address_state: 'RJ',
+  address_zip_code: '20715-005',
+  address_formatted: 'Rua Barão do Bom Retiro, 1406 - Engenho Novo, Rio de Janeiro - RJ',
+  bank_name: 'Itaú',
+  bank_agency: '0001',
+  bank_account_number: '12345-6',
+  pix_key: '49.430.991/0001-31',
+  pix_key_type: 'cnpj',
+  pix_beneficiary_name: 'Henrique César Madureira Arantes',
+  pix_city: 'RIO DE JANEIRO',
+  technical_responsible: 'Henrique César / Rico',
+  specialties: 'Manutenção Preventiva, Freios, Suspensão & Injeção Eletrônica',
+  updated_at: new Date().toISOString(),
+};
+
+const DEFAULT_MECHANIC_ROW = {
+  id: 'mec-1',
+  workshop_id: WORKSHOP_ID,
+  name: 'Rico (Responsável Técnico)',
+  phone: '(21) 96463-2820',
+  commission_rate: 20,
+  active: true,
+};
+
+function normalizeSupabaseUrl(rawUrl?: string): string | null {
+  if (!rawUrl || !rawUrl.trim()) return null;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:') return null;
+    if (!parsed.hostname.endsWith('.supabase.co') && !parsed.hostname.endsWith('.supabase.in')) {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+export function getSupabaseClient(): SupabaseClient | null {
+  const url = normalizeSupabaseUrl(process.env.SUPABASE_URL);
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!url || !key) return null;
+  return createClient(url, key, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  });
+}
+
+function emptyToNull(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function toDateOnly(value: unknown): string | null {
+  const str = emptyToNull(value);
+  if (!str) return null;
+  return str.includes('T') ? str.split('T')[0] : str;
+}
+
+function toNumber(value: unknown, fallback = 0): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function toString(value: unknown, fallback = ''): string {
+  return typeof value === 'string' ? value : fallback;
+}
+
+function hashPassword(password: string, salt: string): string {
+  return crypto.scryptSync(password, salt, 64).toString('hex');
+}
+
+function safeEqualHex(aHex: string, bHex: string): boolean {
+  const aBuf = Buffer.from(aHex, 'hex');
+  const bBuf = Buffer.from(bHex, 'hex');
+  if (aBuf.length !== bBuf.length) return false;
+  return crypto.timingSafeEqual(aBuf, bBuf);
+}
+
+function safeEqualStrings(a: string, b: string): boolean {
+  const aDigest = crypto.createHash('sha256').update(a).digest();
+  const bDigest = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(aDigest, bDigest);
+}
+
+function signSessionToken(): string {
+  const payload = Buffer.from(
+    JSON.stringify({
+      sub: WORKSHOP_ID,
+      exp: Date.now() + SESSION_TTL_MS,
+    })
+  ).toString('base64url');
+  const sig = crypto.createHmac('sha256', getSessionSecret()).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifySessionToken(token: string): boolean {
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+  const [payload, sig] = parts;
+  const expectedSig = crypto.createHmac('sha256', getSessionSecret()).update(payload).digest('base64url');
+  if (!safeEqualStrings(sig, expectedSig)) return false;
+  try {
+    const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      sub?: string;
+      exp?: number;
+    };
+    return decoded.sub === WORKSHOP_ID && typeof decoded.exp === 'number' && decoded.exp > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+function requireAuth(req: Request, res: Response, next: NextFunction): void {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Autenticação necessária.' });
+    return;
+  }
+  const token = header.slice('Bearer '.length).trim();
+  if (!verifySessionToken(token)) {
+    res.status(401).json({ error: 'Sessão inválida ou expirada.' });
+    return;
+  }
+  next();
+}
+
+async function ensureWorkshopSeed(supabase: SupabaseClient): Promise<void> {
+  const { data: existingProfile } = await supabase
+    .from('workshop_profiles')
+    .select('id')
+    .eq('id', WORKSHOP_ID)
+    .maybeSingle();
+
+  if (!existingProfile) {
+    await supabase.from('workshop_profiles').upsert(DEFAULT_WORKSHOP_ROW, { onConflict: 'id' });
+  }
+
+  const { data: existingMechanics } = await supabase
+    .from('mechanics')
+    .select('id')
+    .eq('workshop_id', WORKSHOP_ID)
+    .limit(1);
+
+  if (!existingMechanics || existingMechanics.length === 0) {
+    await supabase.from('mechanics').upsert(DEFAULT_MECHANIC_ROW, { onConflict: 'id' });
+  }
+}
+
+function mapWorkshopRowToClient(row: Record<string, unknown>) {
+  return {
+    id: String(row.id || WORKSHOP_ID),
+    tradeName: String(row.trade_name || ''),
+    corporateName: String(row.corporate_name || ''),
+    cnpj: String(row.cnpj || ''),
+    stateRegistration: row.state_registration ? String(row.state_registration) : '',
+    phone: String(row.phone || ''),
+    email: String(row.email || ''),
+    address: {
+      street: String(row.address_street || ''),
+      number: String(row.address_number || ''),
+      complement: row.address_complement ? String(row.address_complement) : undefined,
+      neighborhood: String(row.address_neighborhood || ''),
+      city: String(row.address_city || ''),
+      state: String(row.address_state || ''),
+      zipCode: String(row.address_zip_code || ''),
+      formatted: row.address_formatted ? String(row.address_formatted) : undefined,
+    },
+    banking: {
+      bankName: String(row.bank_name || ''),
+      agency: String(row.bank_agency || ''),
+      accountNumber: String(row.bank_account_number || ''),
+      pixKey: String(row.pix_key || ''),
+      pixKeyType: String(row.pix_key_type || 'cnpj'),
+      pixBeneficiaryName: String(row.pix_beneficiary_name || ''),
+      pixCity: String(row.pix_city || ''),
+    },
+    technicalResponsible: String(row.technical_responsible || ''),
+    specialties: row.specialties ? String(row.specialties) : undefined,
+    updatedAt: String(row.updated_at || new Date().toISOString()),
+  };
+}
+
+function mapClientRow(row: Record<string, unknown>) {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    phone: String(row.phone),
+    document: String(row.document || ''),
+    email: row.email ? String(row.email) : undefined,
+    address: row.address ? String(row.address) : undefined,
+    notes: row.notes ? String(row.notes) : undefined,
+    createdAt: String(row.created_at),
+  };
+}
+
+function mapVehicleRow(row: Record<string, unknown>) {
+  return {
+    id: String(row.id),
+    clientId: String(row.client_id),
+    plate: String(row.plate),
+    brand: String(row.brand),
+    model: String(row.model),
+    year: Number(row.year),
+    engine: row.engine ? String(row.engine) : undefined,
+    color: row.color ? String(row.color) : undefined,
+    mileage: Number(row.mileage || 0),
+    fuelType: row.fuel_type ? String(row.fuel_type) : undefined,
+    usageProfile: row.usage_profile ? String(row.usage_profile) : undefined,
+    averageMonthlyKm: row.average_monthly_km != null ? Number(row.average_monthly_km) : undefined,
+  };
+}
+
+function mapMechanicRow(row: Record<string, unknown>) {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    phone: String(row.phone),
+    commissionRate: Number(row.commission_rate || 0),
+    active: Boolean(row.active),
+  };
+}
+
+function mapPartRow(row: Record<string, unknown>) {
+  return {
+    id: String(row.id),
+    sku: String(row.sku),
+    code: String(row.code),
+    description: String(row.description),
+    brand: String(row.brand || ''),
+    category: String(row.category || 'Geral'),
+    costPrice: Number(row.cost_price || 0),
+    sellPrice: Number(row.sell_price || 0),
+    currentStock: Number(row.current_stock || 0),
+    minStock: Number(row.min_stock || 0),
+    unit: String(row.unit || 'UN'),
+    location: row.location ? String(row.location) : undefined,
+    supplierName: row.supplier_name ? String(row.supplier_name) : undefined,
+    supplierPhone: row.supplier_phone ? String(row.supplier_phone) : undefined,
+    supplierAddress: row.supplier_address ? String(row.supplier_address) : undefined,
+    supplierPaymentTerms: row.supplier_payment_terms ? String(row.supplier_payment_terms) : undefined,
+    lastInvoiceNumber: row.last_invoice_number ? String(row.last_invoice_number) : undefined,
+    purchaseId: row.purchase_id ? String(row.purchase_id) : undefined,
+  };
+}
+
+function mapServiceRow(row: Record<string, unknown>) {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    standardPrice: Number(row.standard_price || 0),
+    category: String(row.category || 'Geral'),
+  };
+}
+
+function mapPurchaseRow(
+  row: Record<string, unknown>,
+  installmentsRows: Array<Record<string, unknown>>
+) {
+  return {
+    id: String(row.id),
+    nfeNumber: String(row.nfe_number),
+    supplierName: String(row.supplier_name),
+    supplierCnpj: row.supplier_cnpj ? String(row.supplier_cnpj) : undefined,
+    issueDate: String(row.issue_date),
+    totalValue: Number(row.total_value || 0),
+    itemsCount: Number(row.items_count || 0),
+    paymentMethod: row.payment_method ? String(row.payment_method) : undefined,
+    paidInstallmentsCount: Number(row.paid_installments_count || 0),
+    totalInstallmentsCount: Number(row.total_installments_count || 1),
+    paidAmount: Number(row.paid_amount || 0),
+    remainingAmount: Number(row.remaining_amount || 0),
+    firstDueDate: String(row.first_due_date),
+    lastDueDate: String(row.last_due_date),
+    status: String(row.status),
+    partCodes: Array.isArray(row.part_codes) ? row.part_codes.map(String) : [],
+    notes: row.notes ? String(row.notes) : undefined,
+    createdAt: String(row.created_at),
+    installments: installmentsRows
+      .filter((inst) => inst.purchase_id === row.id)
+      .sort((a, b) => Number(a.installment_number) - Number(b.installment_number))
+      .map((inst) => ({
+        id: String(inst.id),
+        installmentNumber: Number(inst.installment_number),
+        totalInstallments: Number(inst.total_installments),
+        amount: Number(inst.amount || 0),
+        dueDate: String(inst.due_date),
+        status: String(inst.status),
+        paidAt: inst.paid_at ? String(inst.paid_at) : undefined,
+        transactionId: inst.transaction_id ? String(inst.transaction_id) : undefined,
+      })),
+  };
+}
+
+function mapOrderRow(row: Record<string, unknown>) {
+  return {
+    id: String(row.id),
+    orderNumber: String(row.order_number),
+    vehicleId: String(row.vehicle_id),
+    clientId: String(row.client_id),
+    mechanicId: String(row.mechanic_id || ''),
+    status: String(row.status),
+    complaintDescription: String(row.complaint_description || ''),
+    technicalDiagnostic: row.technical_diagnostic ? String(row.technical_diagnostic) : undefined,
+    mechanicNotes: row.mechanic_notes ? String(row.mechanic_notes) : undefined,
+    exitInspection: row.exit_inspection || undefined,
+    deliveryWhatsappSentAt: row.delivery_whatsapp_sent_at ? String(row.delivery_whatsapp_sent_at) : undefined,
+    releasedAt: row.released_at ? String(row.released_at) : undefined,
+    checklist: row.checklist || {},
+    parts: Array.isArray(row.parts) ? row.parts : [],
+    services: Array.isArray(row.services) ? row.services : [],
+    partsSupplyMode: row.parts_supply_mode ? String(row.parts_supply_mode) : undefined,
+    clientProvidedPartsNotes: row.client_provided_parts_notes ? String(row.client_provided_parts_notes) : undefined,
+    partsTotal: Number(row.parts_total || 0),
+    servicesTotal: Number(row.services_total || 0),
+    grossTotal: Number(row.gross_total || 0),
+    discount: Number(row.discount || 0),
+    netTotal: Number(row.net_total || 0),
+    partsCostTotal: Number(row.parts_cost_total || 0),
+    mechanicsCommissionTotal: Number(row.mechanics_commission_total || 0),
+    netProfit: Number(row.net_profit || 0),
+    profitMarginPercent: Number(row.profit_margin_percent || 0),
+    paymentMethod: row.payment_method ? String(row.payment_method) : undefined,
+    installments: row.installments != null ? Number(row.installments) : undefined,
+    isPaid: Boolean(row.is_paid),
+    paidAt: row.paid_at ? String(row.paid_at) : undefined,
+    entryDate: row.entry_date ? String(row.entry_date) : undefined,
+    serviceDate: row.service_date ? String(row.service_date) : undefined,
+    warrantyDays: row.warranty_days != null ? Number(row.warranty_days) : undefined,
+    warrantyExpiresAt: row.warranty_expires_at ? String(row.warranty_expires_at) : undefined,
+    proposalValidity: row.proposal_validity ? String(row.proposal_validity) : undefined,
+    notes: row.notes ? String(row.notes) : undefined,
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+    estimatedDelivery: row.estimated_delivery ? String(row.estimated_delivery) : undefined,
+    finishedAt: row.finished_at ? String(row.finished_at) : undefined,
+  };
+}
+
+function mapTransactionRow(row: Record<string, unknown>) {
+  return {
+    id: String(row.id),
+    type: String(row.type),
+    category: String(row.category),
+    description: String(row.description),
+    amount: Number(row.amount || 0),
+    dueDate: String(row.due_date),
+    paymentDate: row.payment_date ? String(row.payment_date) : undefined,
+    status: String(row.status),
+    serviceOrderId: row.service_order_id ? String(row.service_order_id) : undefined,
+    supplierPurchaseId: row.supplier_purchase_id ? String(row.supplier_purchase_id) : undefined,
+    installmentInfo: row.installment_info ? String(row.installment_info) : undefined,
+    mechanicId: row.mechanic_id ? String(row.mechanic_id) : undefined,
+    paymentMethod: row.payment_method ? String(row.payment_method) : undefined,
+    createdAt: String(row.created_at),
+  };
+}
+
+function mapMaintenanceRow(row: Record<string, unknown>) {
+  return {
+    id: String(row.id),
+    serviceOrderId: row.service_order_id ? String(row.service_order_id) : undefined,
+    vehicleId: String(row.vehicle_id),
+    clientId: String(row.client_id),
+    serviceType: String(row.service_type),
+    serviceName: String(row.service_name),
+    completedDate: String(row.completed_date),
+    mileageAtService: Number(row.mileage_at_service || 0),
+    usageProfile: String(row.usage_profile),
+    estimatedReturnDate: String(row.estimated_return_date),
+    estimatedReturnMileage: Number(row.estimated_return_mileage || 0),
+    intervalMonths: Number(row.interval_months || 12),
+    intervalKm: Number(row.interval_km || 10000),
+    reminderSent7Days: Boolean(row.reminder_sent_7_days),
+    reminderSent1Day: Boolean(row.reminder_sent_1_day),
+    contactStatus: row.contact_status ? String(row.contact_status) : 'pendente',
+    contactedAt: row.contacted_at ? String(row.contacted_at) : undefined,
+    notes: row.notes ? String(row.notes) : undefined,
+  };
+}
+
+function buildPartPayload(p: Record<string, unknown>) {
+  return {
+    id: toString(p.id, `part-${Date.now()}`),
+    workshop_id: WORKSHOP_ID,
+    sku: toString(p.sku || p.code),
+    code: toString(p.code),
+    description: toString(p.description),
+    brand: toString(p.brand),
+    category: toString(p.category, 'Geral'),
+    cost_price: Math.max(0, toNumber(p.costPrice)),
+    sell_price: Math.max(0, toNumber(p.sellPrice)),
+    current_stock: Math.max(0, Math.round(toNumber(p.currentStock))),
+    min_stock: Math.max(0, Math.round(toNumber(p.minStock))),
+    unit: toString(p.unit, 'UN'),
+    location: emptyToNull(p.location),
+    supplier_name: emptyToNull(p.supplierName),
+    supplier_phone: emptyToNull(p.supplierPhone),
+    supplier_address: emptyToNull(p.supplierAddress),
+    supplier_payment_terms: emptyToNull(p.supplierPaymentTerms),
+    last_invoice_number: emptyToNull(p.lastInvoiceNumber),
+    purchase_id: emptyToNull(p.purchaseId),
+  };
+}
+
+export function createApiRouter(): Router {
+  const router = express.Router();
+
+  router.get('/health', (_req, res) => {
+    res.json({ ok: true, cloudConfigured: Boolean(getSupabaseClient()) });
+  });
+
+  // Auth status & session routes
+  router.get('/auth/status', async (_req, res) => {
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      res.json({ cloudConfigured: false, authRequired: false, needsSetup: false });
+      return;
+    }
+
+    const envPasscode = process.env.WORKSHOP_ADMIN_PASSCODE?.trim();
+    if (envPasscode) {
+      res.json({ cloudConfigured: true, authRequired: true, needsSetup: false });
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from('workshop_auth')
+        .select('workshop_id')
+        .eq('workshop_id', WORKSHOP_ID)
+        .maybeSingle();
+
+      if (error) {
+        console.error('Supabase auth status check error:', error.message);
+        res.status(503).json({ error: 'Erro ao verificar credenciais no banco de dados.' });
+        return;
+      }
+
+      res.json({
+        cloudConfigured: true,
+        authRequired: true,
+        needsSetup: !data,
+      });
+    } catch (err) {
+      console.error('Auth status exception:', err);
+      res.status(500).json({ error: 'Falha ao consultar status de autenticação.' });
+    }
+  });
+
+  router.post('/auth/setup', async (req, res) => {
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      res.status(503).json({ error: 'Supabase não configurado no servidor.' });
+      return;
+    }
+    if (process.env.WORKSHOP_ADMIN_PASSCODE?.trim()) {
+      res.status(409).json({ error: 'Senha gerenciada via variável de ambiente.' });
+      return;
+    }
+
+    const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
+    if (password.length < 6 || password.length > 128) {
+      res.status(400).json({ error: 'A senha deve ter entre 6 e 128 caracteres.' });
+      return;
+    }
+
+    try {
+      await ensureWorkshopSeed(supabase);
+
+      const salt = crypto.randomBytes(16).toString('hex');
+      const passwordHash = hashPassword(password, salt);
+
+      const { error } = await supabase.from('workshop_auth').insert({
+        workshop_id: WORKSHOP_ID,
+        password_hash: passwordHash,
+        salt,
+      });
+
+      if (error) {
+        if (error.code === '23505') {
+          res.status(409).json({ error: 'A senha de acesso já foi configurada.' });
+          return;
+        }
+        console.error('Setup auth error:', error.message);
+        res.status(500).json({ error: 'Não foi possível salvar a senha inicial.' });
+        return;
+      }
+
+      res.status(201).json({ token: signSessionToken() });
+    } catch (err) {
+      console.error('Setup auth exception:', err);
+      res.status(500).json({ error: 'Erro interno ao configurar acesso.' });
+    }
+  });
+
+  router.post('/auth/login', async (req, res) => {
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      res.status(503).json({ error: 'Supabase não configurado no servidor.' });
+      return;
+    }
+
+    const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
+    if (!password || password.length > 128) {
+      res.status(400).json({ error: 'Senha inválida.' });
+      return;
+    }
+
+    const envPasscode = process.env.WORKSHOP_ADMIN_PASSCODE?.trim();
+    if (envPasscode) {
+      if (!safeEqualStrings(password, envPasscode)) {
+        res.status(401).json({ error: 'Senha incorreta.' });
+        return;
+      }
+      res.json({ token: signSessionToken() });
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from('workshop_auth')
+        .select('password_hash, salt')
+        .eq('workshop_id', WORKSHOP_ID)
+        .maybeSingle();
+
+      if (error || !data) {
+        res.status(401).json({ error: 'Credenciais não configuradas.' });
+        return;
+      }
+
+      const candidateHash = hashPassword(password, String(data.salt));
+      if (!safeEqualHex(candidateHash, String(data.password_hash))) {
+        res.status(401).json({ error: 'Senha incorreta.' });
+        return;
+      }
+
+      res.json({ token: signSessionToken() });
+    } catch (err) {
+      console.error('Login exception:', err);
+      res.status(500).json({ error: 'Erro ao validar login.' });
+    }
+  });
+
+  // Protected data routes
+  router.use('/data', requireAuth, (_req, res, next) => {
+    if (!getSupabaseClient()) {
+      res.status(503).json({ error: 'Supabase não configurado.' });
+      return;
+    }
+    next();
+  });
+
+  router.get('/data/bootstrap', async (_req, res) => {
+    const supabase = getSupabaseClient()!;
+    try {
+      await ensureWorkshopSeed(supabase);
+
+      const [
+        profileRes,
+        mechanicsRes,
+        clientsRes,
+        vehiclesRes,
+        partsRes,
+        servicesRes,
+        purchasesRes,
+        installmentsRes,
+        ordersRes,
+        transactionsRes,
+        maintenanceRes,
+      ] = await Promise.all([
+        supabase.from('workshop_profiles').select('*').eq('id', WORKSHOP_ID).maybeSingle(),
+        supabase.from('mechanics').select('*').eq('workshop_id', WORKSHOP_ID),
+        supabase.from('clients').select('*').eq('workshop_id', WORKSHOP_ID).order('created_at', { ascending: true }),
+        supabase.from('vehicles').select('*').eq('workshop_id', WORKSHOP_ID),
+        supabase.from('parts').select('*').eq('workshop_id', WORKSHOP_ID),
+        supabase.from('services').select('*').eq('workshop_id', WORKSHOP_ID),
+        supabase.from('supplier_purchases').select('*').eq('workshop_id', WORKSHOP_ID).order('created_at', { ascending: false }),
+        supabase.from('purchase_installments').select('*'),
+        supabase.from('service_orders').select('*').eq('workshop_id', WORKSHOP_ID).order('created_at', { ascending: false }),
+        supabase.from('financial_transactions').select('*').eq('workshop_id', WORKSHOP_ID).order('created_at', { ascending: false }),
+        supabase.from('maintenance_records').select('*').eq('workshop_id', WORKSHOP_ID).order('created_at', { ascending: false }),
+      ]);
+
+      const firstError =
+        profileRes.error ||
+        mechanicsRes.error ||
+        clientsRes.error ||
+        vehiclesRes.error ||
+        partsRes.error ||
+        servicesRes.error ||
+        purchasesRes.error ||
+        installmentsRes.error ||
+        ordersRes.error ||
+        transactionsRes.error ||
+        maintenanceRes.error;
+
+      if (firstError) {
+        console.error('Bootstrap query error:', firstError.message);
+        res.status(500).json({ error: 'Erro ao carregar dados do Supabase.' });
+        return;
+      }
+
+      const installmentRows = (installmentsRes.data || []) as Array<Record<string, unknown>>;
+
+      res.json({
+        workshopProfile: profileRes.data ? mapWorkshopRowToClient(profileRes.data) : mapWorkshopRowToClient(DEFAULT_WORKSHOP_ROW),
+        mechanics: (mechanicsRes.data || []).map(mapMechanicRow),
+        clients: (clientsRes.data || []).map(mapClientRow),
+        vehicles: (vehiclesRes.data || []).map(mapVehicleRow),
+        parts: (partsRes.data || []).map(mapPartRow),
+        services: (servicesRes.data || []).map(mapServiceRow),
+        purchases: (purchasesRes.data || []).map((p) => mapPurchaseRow(p, installmentRows)),
+        orders: (ordersRes.data || []).map(mapOrderRow),
+        transactions: (transactionsRes.data || []).map(mapTransactionRow),
+        maintenanceRecords: (maintenanceRes.data || []).map(mapMaintenanceRow),
+      });
+    } catch (err) {
+      console.error('Bootstrap exception:', err);
+      res.status(500).json({ error: 'Falha ao carregar dados iniciais.' });
+    }
+  });
+
+  router.put('/data/workshop-profile', async (req, res) => {
+    const supabase = getSupabaseClient()!;
+    const p = req.body || {};
+    const address = p.address || {};
+    const banking = p.banking || {};
+
+    const payload = {
+      id: WORKSHOP_ID,
+      trade_name: toString(p.tradeName, DEFAULT_WORKSHOP_ROW.trade_name),
+      corporate_name: toString(p.corporateName, DEFAULT_WORKSHOP_ROW.corporate_name),
+      cnpj: toString(p.cnpj, DEFAULT_WORKSHOP_ROW.cnpj),
+      state_registration: emptyToNull(p.stateRegistration),
+      phone: toString(p.phone, DEFAULT_WORKSHOP_ROW.phone),
+      email: toString(p.email, DEFAULT_WORKSHOP_ROW.email),
+      address_street: toString(address.street, DEFAULT_WORKSHOP_ROW.address_street),
+      address_number: toString(address.number, DEFAULT_WORKSHOP_ROW.address_number),
+      address_complement: emptyToNull(address.complement),
+      address_neighborhood: toString(address.neighborhood, DEFAULT_WORKSHOP_ROW.address_neighborhood),
+      address_city: toString(address.city, DEFAULT_WORKSHOP_ROW.address_city),
+      address_state: toString(address.state, DEFAULT_WORKSHOP_ROW.address_state).slice(0, 2).toUpperCase(),
+      address_zip_code: toString(address.zipCode, DEFAULT_WORKSHOP_ROW.address_zip_code),
+      address_formatted: emptyToNull(address.formatted),
+      bank_name: toString(banking.bankName, DEFAULT_WORKSHOP_ROW.bank_name),
+      bank_agency: toString(banking.agency, DEFAULT_WORKSHOP_ROW.bank_agency),
+      bank_account_number: toString(banking.accountNumber, DEFAULT_WORKSHOP_ROW.bank_account_number),
+      pix_key: toString(banking.pixKey, DEFAULT_WORKSHOP_ROW.pix_key),
+      pix_key_type: toString(banking.pixKeyType, 'cnpj'),
+      pix_beneficiary_name: toString(banking.pixBeneficiaryName, DEFAULT_WORKSHOP_ROW.pix_beneficiary_name),
+      pix_city: toString(banking.pixCity, DEFAULT_WORKSHOP_ROW.pix_city),
+      technical_responsible: toString(p.technicalResponsible, DEFAULT_WORKSHOP_ROW.technical_responsible),
+      specialties: emptyToNull(p.specialties),
+      updated_at: new Date().toISOString(),
+    };
+
+    const { error } = await supabase.from('workshop_profiles').upsert(payload, { onConflict: 'id' });
+    if (error) {
+      console.error('Save workshop profile error:', error.message);
+      res.status(500).json({ error: 'Erro ao salvar perfil da oficina.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  router.post('/data/clients', async (req, res) => {
+    const supabase = getSupabaseClient()!;
+    const c = req.body || {};
+    if (!toString(c.id) || !toString(c.name)) {
+      res.status(400).json({ error: 'Dados do cliente inválidos.' });
+      return;
+    }
+    const { error } = await supabase.from('clients').upsert(
+      {
+        id: toString(c.id),
+        workshop_id: WORKSHOP_ID,
+        name: toString(c.name),
+        phone: toString(c.phone),
+        document: toString(c.document),
+        email: emptyToNull(c.email),
+        address: emptyToNull(c.address),
+        notes: emptyToNull(c.notes),
+        created_at: toString(c.createdAt, new Date().toISOString()),
+      },
+      { onConflict: 'id' }
+    );
+    if (error) {
+      console.error('Save client error:', error.message);
+      res.status(500).json({ error: 'Erro ao salvar cliente.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  router.delete('/data/clients/:id', async (req, res) => {
+    const supabase = getSupabaseClient()!;
+    const { error } = await supabase
+      .from('clients')
+      .delete()
+      .eq('id', req.params.id)
+      .eq('workshop_id', WORKSHOP_ID);
+    if (error) {
+      console.error('Delete client error:', error.message);
+      res.status(500).json({ error: 'Erro ao excluir cliente.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  router.post('/data/vehicles', async (req, res) => {
+    const supabase = getSupabaseClient()!;
+    const v = req.body || {};
+    if (!toString(v.id) || !toString(v.clientId) || !toString(v.plate)) {
+      res.status(400).json({ error: 'Dados do veículo inválidos.' });
+      return;
+    }
+    const { error } = await supabase.from('vehicles').upsert(
+      {
+        id: toString(v.id),
+        workshop_id: WORKSHOP_ID,
+        client_id: toString(v.clientId),
+        plate: toString(v.plate).toUpperCase(),
+        brand: toString(v.brand),
+        model: toString(v.model),
+        year: Math.max(1900, Math.min(2100, Math.round(toNumber(v.year, new Date().getFullYear())))),
+        engine: emptyToNull(v.engine),
+        color: emptyToNull(v.color),
+        mileage: Math.max(0, Math.round(toNumber(v.mileage))),
+        fuel_type: emptyToNull(v.fuelType),
+        usage_profile: emptyToNull(v.usageProfile),
+        average_monthly_km: v.averageMonthlyKm != null ? Math.max(0, Math.round(toNumber(v.averageMonthlyKm))) : null,
+      },
+      { onConflict: 'id' }
+    );
+    if (error) {
+      console.error('Save vehicle error:', error.message);
+      res.status(500).json({ error: 'Erro ao salvar veículo.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  router.delete('/data/vehicles/:id', async (req, res) => {
+    const supabase = getSupabaseClient()!;
+    const { error } = await supabase
+      .from('vehicles')
+      .delete()
+      .eq('id', req.params.id)
+      .eq('workshop_id', WORKSHOP_ID);
+    if (error) {
+      console.error('Delete vehicle error:', error.message);
+      res.status(500).json({ error: 'Erro ao excluir veículo.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  router.post('/data/parts', async (req, res) => {
+    const supabase = getSupabaseClient()!;
+    const p = req.body || {};
+    if (!toString(p.id) || !toString(p.description)) {
+      res.status(400).json({ error: 'Dados da peça inválidos.' });
+      return;
+    }
+    const { error } = await supabase.from('parts').upsert(buildPartPayload(p), { onConflict: 'id' });
+    if (error) {
+      console.error('Save part error:', error.message);
+      res.status(500).json({ error: 'Erro ao salvar peça.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  router.post('/data/parts/bulk', async (req, res) => {
+    const supabase = getSupabaseClient()!;
+    const items = Array.isArray(req.body?.parts) ? req.body.parts : [];
+    if (items.length === 0) {
+      res.json({ ok: true });
+      return;
+    }
+    const payloads = items.map((item: Record<string, unknown>) => buildPartPayload(item));
+    const { error } = await supabase.from('parts').upsert(payloads, { onConflict: 'id' });
+    if (error) {
+      console.error('Bulk parts error:', error.message);
+      res.status(500).json({ error: 'Erro ao sincronizar peças.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  router.delete('/data/parts/:id', async (req, res) => {
+    const supabase = getSupabaseClient()!;
+    const { error } = await supabase
+      .from('parts')
+      .delete()
+      .eq('id', req.params.id)
+      .eq('workshop_id', WORKSHOP_ID);
+    if (error) {
+      console.error('Delete part error:', error.message);
+      res.status(500).json({ error: 'Erro ao excluir peça.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  router.post('/data/purchases', async (req, res) => {
+    const supabase = getSupabaseClient()!;
+    const pur = req.body || {};
+    if (!toString(pur.id) || !toString(pur.nfeNumber)) {
+      res.status(400).json({ error: 'Dados da nota fiscal inválidos.' });
+      return;
+    }
+    const purchaseId = toString(pur.id);
+    const { error: purErr } = await supabase.from('supplier_purchases').upsert(
+      {
+        id: purchaseId,
+        workshop_id: WORKSHOP_ID,
+        nfe_number: toString(pur.nfeNumber),
+        supplier_name: toString(pur.supplierName),
+        supplier_cnpj: emptyToNull(pur.supplierCnpj),
+        issue_date: toDateOnly(pur.issueDate) || new Date().toISOString().split('T')[0],
+        total_value: Math.max(0, toNumber(pur.totalValue)),
+        items_count: Math.max(0, Math.round(toNumber(pur.itemsCount))),
+        payment_method: emptyToNull(pur.paymentMethod),
+        paid_installments_count: Math.max(0, Math.round(toNumber(pur.paidInstallmentsCount))),
+        total_installments_count: Math.max(1, Math.round(toNumber(pur.totalInstallmentsCount, 1))),
+        paid_amount: Math.max(0, toNumber(pur.paidAmount)),
+        remaining_amount: Math.max(0, toNumber(pur.remainingAmount)),
+        first_due_date: toDateOnly(pur.firstDueDate) || new Date().toISOString().split('T')[0],
+        last_due_date: toDateOnly(pur.lastDueDate) || new Date().toISOString().split('T')[0],
+        status: toString(pur.status, 'pendente'),
+        part_codes: Array.isArray(pur.partCodes) ? pur.partCodes.map(String) : [],
+        notes: emptyToNull(pur.notes),
+        created_at: toString(pur.createdAt, new Date().toISOString()),
+      },
+      { onConflict: 'id' }
+    );
+
+    if (purErr) {
+      console.error('Save purchase error:', purErr.message);
+      res.status(500).json({ error: 'Erro ao salvar compra.' });
+      return;
+    }
+
+    const installments = Array.isArray(pur.installments) ? pur.installments : [];
+    await supabase.from('purchase_installments').delete().eq('purchase_id', purchaseId);
+
+    if (installments.length > 0) {
+      const instRows = installments.map((inst: Record<string, unknown>) => ({
+        id: toString(inst.id, `inst-${purchaseId}-${inst.installmentNumber}`),
+        purchase_id: purchaseId,
+        installment_number: Math.round(toNumber(inst.installmentNumber, 1)),
+        total_installments: Math.round(toNumber(inst.totalInstallments, installments.length)),
+        amount: Math.max(0, toNumber(inst.amount)),
+        due_date: toDateOnly(inst.dueDate) || new Date().toISOString().split('T')[0],
+        status: toString(inst.status, 'pendente'),
+        paid_at: emptyToNull(inst.paidAt),
+        transaction_id: emptyToNull(inst.transactionId),
+      }));
+      const { error: instErr } = await supabase.from('purchase_installments').insert(instRows);
+      if (instErr) {
+        console.error('Save installments error:', instErr.message);
+        res.status(500).json({ error: 'Erro ao salvar parcelas da compra.' });
+        return;
+      }
+    }
+
+    res.json({ ok: true });
+  });
+
+  router.delete('/data/purchases/:id', async (req, res) => {
+    const supabase = getSupabaseClient()!;
+    const { error } = await supabase
+      .from('supplier_purchases')
+      .delete()
+      .eq('id', req.params.id)
+      .eq('workshop_id', WORKSHOP_ID);
+    if (error) {
+      console.error('Delete purchase error:', error.message);
+      res.status(500).json({ error: 'Erro ao excluir compra.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  router.post('/data/orders', async (req, res) => {
+    const supabase = getSupabaseClient()!;
+    const o = req.body || {};
+    if (!toString(o.id) || !toString(o.orderNumber) || !toString(o.clientId) || !toString(o.vehicleId)) {
+      res.status(400).json({ error: 'Dados da ordem de serviço inválidos.' });
+      return;
+    }
+
+    const { error } = await supabase.from('service_orders').upsert(
+      {
+        id: toString(o.id),
+        workshop_id: WORKSHOP_ID,
+        order_number: toString(o.orderNumber),
+        vehicle_id: toString(o.vehicleId),
+        client_id: toString(o.clientId),
+        mechanic_id: emptyToNull(o.mechanicId),
+        status: toString(o.status, 'orcamento'),
+        complaint_description: toString(o.complaintDescription),
+        technical_diagnostic: emptyToNull(o.technicalDiagnostic),
+        mechanic_notes: emptyToNull(o.mechanicNotes),
+        exit_inspection: o.exitInspection || null,
+        delivery_whatsapp_sent_at: emptyToNull(o.deliveryWhatsappSentAt),
+        released_at: emptyToNull(o.releasedAt),
+        checklist: o.checklist || {},
+        parts: Array.isArray(o.parts) ? o.parts : [],
+        services: Array.isArray(o.services) ? o.services : [],
+        parts_supply_mode: emptyToNull(o.partsSupplyMode),
+        client_provided_parts_notes: emptyToNull(o.clientProvidedPartsNotes),
+        parts_total: toNumber(o.partsTotal),
+        services_total: toNumber(o.servicesTotal),
+        gross_total: toNumber(o.grossTotal),
+        discount: toNumber(o.discount),
+        net_total: toNumber(o.netTotal),
+        parts_cost_total: toNumber(o.partsCostTotal),
+        mechanics_commission_total: toNumber(o.mechanicsCommissionTotal),
+        net_profit: toNumber(o.netProfit),
+        profit_margin_percent: toNumber(o.profitMarginPercent),
+        payment_method: emptyToNull(o.paymentMethod),
+        installments: o.installments != null ? Math.round(toNumber(o.installments)) : null,
+        is_paid: Boolean(o.isPaid),
+        paid_at: emptyToNull(o.paidAt),
+        entry_date: toDateOnly(o.entryDate),
+        service_date: toDateOnly(o.serviceDate),
+        warranty_days: o.warrantyDays != null ? Math.round(toNumber(o.warrantyDays, 90)) : 90,
+        warranty_expires_at: toDateOnly(o.warrantyExpiresAt),
+        proposal_validity: emptyToNull(o.proposalValidity),
+        notes: emptyToNull(o.notes),
+        estimated_delivery: emptyToNull(o.estimatedDelivery),
+        finished_at: emptyToNull(o.finishedAt),
+        created_at: toString(o.createdAt, new Date().toISOString()),
+        updated_at: toString(o.updatedAt, new Date().toISOString()),
+      },
+      { onConflict: 'id' }
+    );
+
+    if (error) {
+      console.error('Save order error:', error.message);
+      res.status(500).json({ error: 'Erro ao salvar ordem de serviço.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  router.delete('/data/orders/:id', async (req, res) => {
+    const supabase = getSupabaseClient()!;
+    const { error } = await supabase
+      .from('service_orders')
+      .delete()
+      .eq('id', req.params.id)
+      .eq('workshop_id', WORKSHOP_ID);
+    if (error) {
+      console.error('Delete order error:', error.message);
+      res.status(500).json({ error: 'Erro ao excluir ordem de serviço.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  router.post('/data/transactions', async (req, res) => {
+    const supabase = getSupabaseClient()!;
+    const t = req.body || {};
+    if (!toString(t.id) || !toString(t.description)) {
+      res.status(400).json({ error: 'Dados da transação inválidos.' });
+      return;
+    }
+
+    const { error } = await supabase.from('financial_transactions').upsert(
+      {
+        id: toString(t.id),
+        workshop_id: WORKSHOP_ID,
+        type: toString(t.type, 'receita'),
+        category: toString(t.category, 'Geral'),
+        description: toString(t.description),
+        amount: Math.max(0, toNumber(t.amount)),
+        due_date: toDateOnly(t.dueDate) || new Date().toISOString().split('T')[0],
+        payment_date: toDateOnly(t.paymentDate),
+        status: toString(t.status, 'pendente'),
+        service_order_id: emptyToNull(t.serviceOrderId),
+        supplier_purchase_id: emptyToNull(t.supplierPurchaseId),
+        installment_info: emptyToNull(t.installmentInfo),
+        mechanic_id: emptyToNull(t.mechanicId),
+        payment_method: emptyToNull(t.paymentMethod),
+        created_at: toString(t.createdAt, new Date().toISOString()),
+      },
+      { onConflict: 'id' }
+    );
+
+    if (error) {
+      console.error('Save transaction error:', error.message);
+      res.status(500).json({ error: 'Erro ao salvar transação financeira.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  router.delete('/data/transactions/:id', async (req, res) => {
+    const supabase = getSupabaseClient()!;
+    const { error } = await supabase
+      .from('financial_transactions')
+      .delete()
+      .eq('id', req.params.id)
+      .eq('workshop_id', WORKSHOP_ID);
+    if (error) {
+      console.error('Delete transaction error:', error.message);
+      res.status(500).json({ error: 'Erro ao excluir transação.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  router.post('/data/maintenance', async (req, res) => {
+    const supabase = getSupabaseClient()!;
+    const r = req.body || {};
+    if (!toString(r.id) || !toString(r.vehicleId) || !toString(r.clientId)) {
+      res.status(400).json({ error: 'Dados de manutenção preventiva inválidos.' });
+      return;
+    }
+
+    const { error } = await supabase.from('maintenance_records').upsert(
+      {
+        id: toString(r.id),
+        workshop_id: WORKSHOP_ID,
+        service_order_id: emptyToNull(r.serviceOrderId),
+        vehicle_id: toString(r.vehicleId),
+        client_id: toString(r.clientId),
+        service_type: toString(r.serviceType, 'outro'),
+        service_name: toString(r.serviceName),
+        completed_date: toDateOnly(r.completedDate) || new Date().toISOString().split('T')[0],
+        mileage_at_service: Math.max(0, Math.round(toNumber(r.mileageAtService))),
+        usage_profile: toString(r.usageProfile, 'normal'),
+        estimated_return_date: toDateOnly(r.estimatedReturnDate) || new Date().toISOString().split('T')[0],
+        estimated_return_mileage: Math.max(0, Math.round(toNumber(r.estimatedReturnMileage))),
+        interval_months: toNumber(r.intervalMonths, 12),
+        interval_km: Math.round(toNumber(r.intervalKm, 10000)),
+        reminder_sent_7_days: Boolean(r.reminderSent7Days),
+        reminder_sent_1_day: Boolean(r.reminderSent1Day),
+        contact_status: toString(r.contactStatus, 'pendente'),
+        contacted_at: emptyToNull(r.contactedAt),
+        notes: emptyToNull(r.notes),
+      },
+      { onConflict: 'id' }
+    );
+
+    if (error) {
+      console.error('Save maintenance error:', error.message);
+      res.status(500).json({ error: 'Erro ao salvar registro preventivo.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  router.patch('/data/maintenance/contact-status', async (req, res) => {
+    const supabase = getSupabaseClient()!;
+    const recordIds = Array.isArray(req.body?.recordIds) ? req.body.recordIds.map(String) : [];
+    const contactStatus = toString(req.body?.contactStatus, 'pendente');
+    if (recordIds.length === 0) {
+      res.json({ ok: true });
+      return;
+    }
+    const { error } = await supabase
+      .from('maintenance_records')
+      .update({
+        contact_status: contactStatus,
+        contacted_at: contactStatus === 'pendente' ? null : new Date().toISOString(),
+      })
+      .in('id', recordIds)
+      .eq('workshop_id', WORKSHOP_ID);
+
+    if (error) {
+      console.error('Update maintenance contact error:', error.message);
+      res.status(500).json({ error: 'Erro ao atualizar status de contato.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  router.delete('/data/maintenance/:id', async (req, res) => {
+    const supabase = getSupabaseClient()!;
+    const { error } = await supabase
+      .from('maintenance_records')
+      .delete()
+      .eq('id', req.params.id)
+      .eq('workshop_id', WORKSHOP_ID);
+    if (error) {
+      console.error('Delete maintenance error:', error.message);
+      res.status(500).json({ error: 'Erro ao excluir registro preventivo.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  router.post('/data/reset', async (_req, res) => {
+    const supabase = getSupabaseClient()!;
+    try {
+      await supabase.from('maintenance_records').delete().eq('workshop_id', WORKSHOP_ID);
+      await supabase.from('financial_transactions').delete().eq('workshop_id', WORKSHOP_ID);
+      await supabase.from('service_orders').delete().eq('workshop_id', WORKSHOP_ID);
+      await supabase.from('parts').delete().eq('workshop_id', WORKSHOP_ID);
+      await supabase.from('supplier_purchases').delete().eq('workshop_id', WORKSHOP_ID);
+      await supabase.from('vehicles').delete().eq('workshop_id', WORKSHOP_ID);
+      await supabase.from('clients').delete().eq('workshop_id', WORKSHOP_ID);
+      await supabase.from('services').delete().eq('workshop_id', WORKSHOP_ID);
+      await supabase.from('mechanics').delete().eq('workshop_id', WORKSHOP_ID);
+
+      await supabase.from('workshop_profiles').upsert(DEFAULT_WORKSHOP_ROW, { onConflict: 'id' });
+      await supabase.from('mechanics').upsert(DEFAULT_MECHANIC_ROW, { onConflict: 'id' });
+
+      res.json({ ok: true });
+    } catch (err) {
+      console.error('Reset database exception:', err);
+      res.status(500).json({ error: 'Erro ao limpar dados operacionais no Supabase.' });
+    }
+  });
+
+  return router;
+}
+
+const vercelApp = express();
+vercelApp.use(express.json({ limit: '2mb' }));
+const sharedRouter = createApiRouter();
+vercelApp.use('/api', sharedRouter);
+vercelApp.use('/', sharedRouter);
+
+export default vercelApp;
