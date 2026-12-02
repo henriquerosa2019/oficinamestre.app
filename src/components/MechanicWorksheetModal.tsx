@@ -41,6 +41,7 @@ import {
 } from 'lucide-react';
 import { WhatsAppService } from '../services/whatsapp';
 import { StorageService } from '../services/storage';
+import { getOrderStatusVisual } from '../utils/orderStatusBadge';
 
 // Informações Oficiais de Recebimento Pix da Oficina (Itaú - Henrique César Madureira Arantes)
 const getWorkshopPixData = () => {
@@ -721,33 +722,25 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
           {/* Badge de Status e Botões de Topo */}
           <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
             {/* Status Visual com cores oficiais */}
-            {isExecution && (
-              <span
-                className="px-3 py-1 rounded-lg text-xs font-black inline-flex items-center gap-1.5 shadow-sm"
-                style={{ backgroundColor: '#000000', color: '#fb923c', border: '1px solid #f97316' }}
-              >
-                <span className="w-2 h-2 rounded-full bg-orange-400 animate-pulse"></span>
-                Em Execução
-              </span>
-            )}
-            {isReady && (
-              <span
-                className="px-3 py-1 rounded-lg text-xs font-black inline-flex items-center gap-1.5 shadow-sm"
-                style={{ backgroundColor: '#000000', color: '#34d399', border: '1px solid #10b981' }}
-              >
-                <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-                Pronto para Entrega
-              </span>
-            )}
-            {isWaitingApproval && (
-              <span
-                className="px-3 py-1 rounded-lg text-xs font-black inline-flex items-center gap-1.5 shadow-sm"
-                style={{ backgroundColor: '#000000', color: '#fde047', border: '1px solid #fde047' }}
-              >
-                <span className="w-2 h-2 rounded-full bg-yellow-300"></span>
-                Aguardando Aprovação
-              </span>
-            )}
+            {(() => {
+              const statusVisual = getOrderStatusVisual(status);
+              return (
+                <span
+                  className="px-3 py-1 rounded-lg text-xs font-black inline-flex items-center gap-1.5 shadow-sm"
+                  style={{
+                    backgroundColor: statusVisual.backgroundColor,
+                    color: statusVisual.color,
+                    border: `1px solid ${statusVisual.borderColor}`,
+                  }}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${statusVisual.pulse ? 'animate-pulse' : ''}`}
+                    style={{ backgroundColor: statusVisual.color }}
+                  ></span>
+                  {statusVisual.label}
+                </span>
+              );
+            })()}
 
             {/* Alternar para Edição Administrativa Completa */}
             <button

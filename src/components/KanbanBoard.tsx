@@ -35,6 +35,7 @@ import {
 import { WhatsAppService } from '../services/whatsapp';
 import { QuickOrderCheckoutModal } from './QuickOrderCheckoutModal';
 import { getOrderWarranty } from '../utils/warranty';
+import { getOrderStatusVisual } from '../utils/orderStatusBadge';
 
 interface KanbanBoardProps {
   orders: ServiceOrder[];
@@ -538,7 +539,14 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               }`}
             >
               <span>{shortName}</span>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-black ${col.badgeClass}`}>
+              <span
+                className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-black ${col.badgeClass}`}
+                style={{
+                  backgroundColor: getOrderStatusVisual(col.status).backgroundColor,
+                  color: getOrderStatusVisual(col.status).color,
+                  borderColor: getOrderStatusVisual(col.status).borderColor,
+                }}
+              >
                 {count}
               </span>
             </button>
@@ -567,7 +575,14 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                   title={`Etapa: ${column.label} (${columnOrders.length} O.S.) - Clique para expandir`}
                 >
                   <div className="flex flex-col items-center gap-1.5">
-                    <span className={`text-[10px] font-black px-1.5 py-0.5 rounded-full ${column.badgeClass}`}>
+                    <span
+                      className={`text-[10px] font-black px-1.5 py-0.5 rounded-full ${column.badgeClass}`}
+                      style={{
+                        backgroundColor: getOrderStatusVisual(column.status).backgroundColor,
+                        color: getOrderStatusVisual(column.status).color,
+                        borderColor: getOrderStatusVisual(column.status).borderColor,
+                      }}
+                    >
                       {columnOrders.length}
                     </span>
                     <Maximize2 className="w-3.5 h-3.5 text-slate-500 group-hover:text-amber-400 transition-colors" />
@@ -591,7 +606,14 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                 <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-800">
                   <span className="text-xs font-bold text-slate-200 truncate">{column.label}</span>
                   <div className="flex items-center gap-1 shrink-0">
-                    <span className={`text-[11px] font-black px-1.5 py-0.5 rounded-full ${column.badgeClass}`}>
+                    <span
+                      className={`text-[11px] font-black px-1.5 py-0.5 rounded-full ${column.badgeClass}`}
+                      style={{
+                        backgroundColor: getOrderStatusVisual(column.status).backgroundColor,
+                        color: getOrderStatusVisual(column.status).color,
+                        borderColor: getOrderStatusVisual(column.status).borderColor,
+                      }}
+                    >
                       {columnOrders.length}
                     </span>
                     <button

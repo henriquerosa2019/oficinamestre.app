@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { WhatsAppService } from '../services/whatsapp';
 import { getOrderWarranty } from '../utils/warranty';
+import { getOrderStatusVisual } from '../utils/orderStatusBadge';
 
 // Formatação padronizada de telefone brasileiro (XX) XXXXX-XXXX
 export const formatPhone = (phone: string): string => {
@@ -702,9 +703,25 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                                 return (
                                   <div className="flex flex-wrap items-center gap-2">
                                     <span className="font-mono font-bold text-amber-400">{ord.orderNumber}</span>
-                                    <span className="capitalize text-slate-400 text-[11px] bg-slate-800 px-1.5 py-0.5 rounded">
-                                      {ord.status.replace('_', ' ')}
-                                    </span>
+                                    {(() => {
+                                      const statusVisual = getOrderStatusVisual(ord.status);
+                                      return (
+                                        <span
+                                          className="text-[11px] px-2 py-0.5 rounded font-bold inline-flex items-center gap-1"
+                                          style={{
+                                            backgroundColor: statusVisual.backgroundColor,
+                                            color: statusVisual.color,
+                                            border: `1px solid ${statusVisual.borderColor}`,
+                                          }}
+                                        >
+                                          <span
+                                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusVisual.pulse ? 'animate-pulse' : ''}`}
+                                            style={{ backgroundColor: statusVisual.color }}
+                                          ></span>
+                                          {statusVisual.label}
+                                        </span>
+                                      );
+                                    })()}
                                     <span className="text-slate-400 text-[11px]">
                                       {warranty.hasServiceDate
                                         ? `Serviço: ${warranty.formattedServiceDate}`

@@ -64,6 +64,7 @@ import { StorageService } from '../services/storage';
 import { ReceiptDocument } from './ReceiptDocument';
 import { QuotationImageService } from '../services/quotationImageService';
 import { getClientLatestVehicle, findClientByPhoneOrDoc } from '../utils/clientVehicleHelper';
+import { getOrderStatusVisual } from '../utils/orderStatusBadge';
 import confetti from 'canvas-confetti';
 import { MercosulPlateInput, formatPlate, isValidPlateFormat } from './MercosulPlateInput';
 
@@ -1275,12 +1276,20 @@ export const OrderModal: React.FC<OrderModalProps> = ({
             </div>
             <label className="status">
               STATUS
-              <select value={status} onChange={(e) => handleStatusChange(e.target.value as OrderStatus)}>
+              <select
+                value={status}
+                onChange={(e) => handleStatusChange(e.target.value as OrderStatus)}
+                style={{
+                  color: getOrderStatusVisual(status).color,
+                  borderColor: getOrderStatusVisual(status).borderColor,
+                }}
+              >
                 <option value="orcamento">1. Orçamento</option>
-                <option value="aprovado">2. Aprovado</option>
-                <option value="em_andamento">3. Em Execução</option>
-                <option value="pronto">4. Pronto</option>
-                <option value="finalizado">5. Finalizada</option>
+                <option value="aguardando_aprovacao">2. Aguardando Aprovação</option>
+                <option value="aprovado">3. Aprovado</option>
+                <option value="em_andamento">4. Em Execução</option>
+                <option value="pronto">5. Pronto para Retirada</option>
+                <option value="finalizado">6. Finalizada</option>
               </select>
             </label>
             <button className="icon-button" aria-label="Fechar ordem" onClick={onClose}>
