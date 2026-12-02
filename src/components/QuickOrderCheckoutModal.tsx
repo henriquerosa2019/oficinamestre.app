@@ -86,8 +86,20 @@ export const QuickOrderCheckoutModal: React.FC<QuickOrderCheckoutModalProps> = (
                 <Car className="w-3.5 h-3.5 text-amber-400" />
                 Veículo:
               </span>
-              <span className="font-bold text-white">
-                {vehicle ? `${vehicle.brand} ${vehicle.model} (${vehicle.plate})` : 'Veículo'}
+              <span className="font-bold text-white flex items-center gap-1.5 flex-wrap justify-end">
+                <span>{vehicle ? `${vehicle.brand} ${vehicle.model}` : 'Veículo'}</span>
+                {vehicle?.plate && (
+                  <span
+                    className="font-mono font-black px-2 py-0.5 rounded text-xs"
+                    style={{
+                      backgroundColor: '#000000',
+                      color: '#fde047',
+                      border: '1px solid rgba(253, 224, 71, 0.55)',
+                    }}
+                  >
+                    {vehicle.plate}
+                  </span>
+                )}
               </span>
             </div>
             <div className="flex items-center justify-between text-xs">

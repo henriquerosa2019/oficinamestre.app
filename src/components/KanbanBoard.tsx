@@ -686,18 +686,20 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                             </span>
                             {vehicle?.plate && (
                               <div
-                                className={`px-1.5 py-0.5 rounded text-[11px] font-mono font-bold tracking-wider flex items-center gap-1 transition-all ${
+                                className={`px-2 py-0.5 rounded text-[11px] font-mono font-black tracking-wider flex items-center gap-1 transition-all shadow-sm ${
                                   matchInfo.matchPlate && searchTerm.trim()
-                                    ? 'bg-amber-400 text-slate-950 ring-2 ring-amber-300 font-black shadow-md'
-                                    : 'bg-slate-950 border border-slate-700 text-white'
+                                    ? 'ring-2 ring-amber-400 shadow-md'
+                                    : ''
                                 }`}
+                                style={{
+                                  backgroundColor: '#000000',
+                                  color: '#fde047',
+                                  border: '1px solid rgba(253, 224, 71, 0.55)',
+                                }}
                               >
                                 <span
-                                  className={
-                                    matchInfo.matchPlate && searchTerm.trim()
-                                      ? 'text-slate-900 font-black text-[8px]'
-                                      : 'text-[8px] text-blue-400'
-                                  }
+                                  className="text-[8px] font-black"
+                                  style={{ color: '#fde047', opacity: 0.85 }}
                                 >
                                   BR
                                 </span>
@@ -836,7 +838,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                               </button>
 
                               {/* Botão Finalizar / Receber em 1 Toque */}
-                              {order.status === 'pronto' ? (
+                              {order.status === 'pronto' && (
                                 <button
                                   type="button"
                                   onClick={(e) => {
@@ -849,7 +851,10 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                                   <DollarSign className="w-3.5 h-3.5 stroke-[2.5]" />
                                   <span>Receber</span>
                                 </button>
-                              ) : nextStatus ? (
+                              )}
+
+                              {/* Botão Avançar Status da O.S. (Fundo Preto + Seta Amarelo-Limão) */}
+                              {nextStatus && (
                                 <button
                                   type="button"
                                   onClick={(e) => {
@@ -860,12 +865,28 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                                       onUpdateStatus(order.id, nextStatus);
                                     }
                                   }}
-                                  className="p-1.5 bg-amber-500/15 hover:bg-amber-500 text-amber-400 hover:text-slate-950 rounded transition-colors"
-                                  title="Avançar etapa"
+                                  className="group/advance relative p-1.5 rounded transition-all hover:scale-105 active:scale-95 shadow-sm"
+                                  style={{
+                                    backgroundColor: '#000000',
+                                    color: '#ccff00',
+                                    border: '1px solid #a3e635',
+                                  }}
+                                  title="Avançar"
+                                  aria-label="Avançar"
                                 >
-                                  <ChevronRight className="w-3.5 h-3.5" />
+                                  <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" style={{ color: '#ccff00' }} />
+                                  <span
+                                    className="pointer-events-none opacity-0 group-hover/advance:opacity-100 transition-opacity absolute bottom-full right-0 mb-1.5 px-2 py-0.5 rounded text-[10px] font-black whitespace-nowrap shadow-lg z-30"
+                                    style={{
+                                      backgroundColor: '#000000',
+                                      color: '#ccff00',
+                                      border: '1px solid #a3e635',
+                                    }}
+                                  >
+                                    Avançar
+                                  </span>
                                 </button>
-                              ) : null}
+                              )}
                             </div>
                           </div>
                         </div>
@@ -964,11 +985,16 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                             {vehicle?.brand} {vehicle?.model}
                           </div>
                           <span
-                            className={`font-mono text-[11px] px-1 py-0.5 rounded ${
+                            className={`font-mono text-[11px] px-2 py-0.5 rounded font-black inline-block mt-0.5 shadow-xs ${
                               matchInfo.matchPlate && searchTerm.trim()
-                                ? 'bg-amber-400 text-slate-950 font-black shadow-sm'
-                                : 'text-slate-400'
+                                ? 'ring-2 ring-amber-400'
+                                : ''
                             }`}
+                            style={{
+                              backgroundColor: '#000000',
+                              color: '#fde047',
+                              border: '1px solid rgba(253, 224, 71, 0.55)',
+                            }}
                           >
                             {vehicle?.plate}
                           </span>
@@ -1080,6 +1106,41 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                         </td>
                         <td className="py-3 px-4 text-center" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center justify-center gap-1.5">
+                            {(() => {
+                              const nextStatus = getNextStatus(order.status);
+                              return nextStatus ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (nextStatus === 'finalizado') {
+                                      setCheckoutOrder(order);
+                                    } else {
+                                      onUpdateStatus(order.id, nextStatus);
+                                    }
+                                  }}
+                                  className="group/advance relative p-1.5 rounded transition-all hover:scale-105 active:scale-95 shadow-sm"
+                                  style={{
+                                    backgroundColor: '#000000',
+                                    color: '#ccff00',
+                                    border: '1px solid #a3e635',
+                                  }}
+                                  title="Avançar"
+                                  aria-label="Avançar"
+                                >
+                                  <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" style={{ color: '#ccff00' }} />
+                                  <span
+                                    className="pointer-events-none opacity-0 group-hover/advance:opacity-100 transition-opacity absolute bottom-full right-0 mb-1.5 px-2 py-0.5 rounded text-[10px] font-black whitespace-nowrap shadow-lg z-30"
+                                    style={{
+                                      backgroundColor: '#000000',
+                                      color: '#ccff00',
+                                      border: '1px solid #a3e635',
+                                    }}
+                                  >
+                                    Avançar
+                                  </span>
+                                </button>
+                              ) : null;
+                            })()}
                             {order.status !== 'finalizado' && (
                               <button
                                 type="button"

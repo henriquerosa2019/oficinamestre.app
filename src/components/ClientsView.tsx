@@ -434,7 +434,12 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                       {vList.map((v) => (
                         <span
                           key={v.id}
-                          className="bg-slate-950 border border-slate-700 font-mono text-[10px] font-bold text-amber-400 px-1.5 py-0.5 rounded"
+                          className="font-mono text-[10px] font-black px-2 py-0.5 rounded inline-block shadow-xs"
+                          style={{
+                            backgroundColor: '#000000',
+                            color: '#fde047',
+                            border: '1px solid rgba(253, 224, 71, 0.55)',
+                          }}
                         >
                           {v.plate} ({formatVehicleBadge(v)})
                         </span>
@@ -564,7 +569,14 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                         <div>
                           <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1">
                             <div className="flex items-center gap-2">
-                              <span className="bg-slate-950 border border-slate-600 px-2 py-0.5 rounded font-mono font-bold text-amber-400 text-xs">
+                              <span
+                                className="px-2 py-0.5 rounded font-mono font-black text-xs inline-block shadow-xs"
+                                style={{
+                                  backgroundColor: '#000000',
+                                  color: '#fde047',
+                                  border: '1px solid rgba(253, 224, 71, 0.55)',
+                                }}
+                              >
                                 {v.plate}
                               </span>
                               <span className="font-bold text-white">
@@ -1159,7 +1171,17 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                   <div>
                     <h3 className="text-sm font-bold text-white">Editar Veículo & Perfil de Uso</h3>
                     <p className="text-[11px] text-slate-400">
-                      Placa: <span className="font-mono text-amber-400 font-bold">{editVehicleData.plate}</span>
+                      Placa:{' '}
+                      <span
+                        className="font-mono font-black px-2 py-0.5 rounded inline-block"
+                        style={{
+                          backgroundColor: '#000000',
+                          color: '#fde047',
+                          border: '1px solid rgba(253, 224, 71, 0.55)',
+                        }}
+                      >
+                        {editVehicleData.plate}
+                      </span>
                     </p>
                   </div>
                 </div>

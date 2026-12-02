@@ -684,10 +684,19 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
         {/* CABEÇALHO FIXO: Leitura Rápida sem Ruído */}
         <div className="p-4 sm:p-5 bg-white border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3">
-            {/* Placa Padrão Mercosul */}
-            <div className="w-14 h-11 rounded-lg bg-slate-50 border-2 border-slate-300 flex flex-col items-center justify-center font-mono shadow-inner shrink-0">
-              <span className="text-[9px] text-blue-700 font-black leading-none tracking-widest">BR</span>
-              <span className="text-sm font-black text-slate-900 tracking-wider">
+            {/* Placa Destacada Preto e Amarelo */}
+            <div
+              className="min-w-[70px] px-2 h-11 rounded-lg flex flex-col items-center justify-center font-mono shadow-sm shrink-0"
+              style={{
+                backgroundColor: '#000000',
+                border: '1px solid rgba(253, 224, 71, 0.55)',
+                color: '#fde047',
+              }}
+            >
+              <span className="text-[9px] font-black leading-none tracking-widest" style={{ color: '#fde047', opacity: 0.85 }}>
+                BR
+              </span>
+              <span className="text-sm font-black tracking-wider mt-0.5" style={{ color: '#fde047' }}>
                 {vehicle?.plate || 'S/PLACA'}
               </span>
             </div>

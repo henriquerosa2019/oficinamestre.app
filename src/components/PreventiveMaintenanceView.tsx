@@ -479,8 +479,17 @@ export const PreventiveMaintenanceView: React.FC<PreventiveMaintenanceViewProps>
                   {/* Cabeçalho do Card: Placa, Modelo, Badges de Urgência & Combo */}
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                     <div className="flex items-center gap-2">
-                      <div className="bg-slate-950 border border-slate-700 px-2 py-0.5 rounded text-xs font-mono font-bold text-amber-400 flex items-center gap-1">
-                        <span className="text-[9px] text-blue-400 font-sans">BR</span>
+                      <div
+                        className="px-2 py-0.5 rounded text-xs font-mono font-black flex items-center gap-1 shadow-xs"
+                        style={{
+                          backgroundColor: '#000000',
+                          color: '#fde047',
+                          border: '1px solid rgba(253, 224, 71, 0.55)',
+                        }}
+                      >
+                        <span className="text-[9px] font-sans font-black" style={{ color: '#fde047', opacity: 0.85 }}>
+                          BR
+                        </span>
                         {vehicle.plate}
                       </div>
                       <span className="text-sm font-bold text-white">

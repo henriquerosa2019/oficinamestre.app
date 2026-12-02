@@ -531,9 +531,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 bg-slate-800/70 hover:bg-slate-800 card-uniform rounded-xl cursor-pointer transition-all gap-3"
                   >
                     <div className="flex items-center gap-3">
-                      <div className="w-12 h-10 rounded-lg bg-slate-950 border border-slate-700 flex flex-col items-center justify-center font-mono">
-                        <span className="text-[9px] text-slate-400 leading-none">BR</span>
-                        <span className="text-xs font-bold text-white tracking-wider">
+                      <div
+                        className="min-w-[68px] px-2 h-11 rounded-lg flex flex-col items-center justify-center font-mono shrink-0 shadow-sm"
+                        style={{
+                          backgroundColor: '#000000',
+                          border: '1px solid rgba(253, 224, 71, 0.55)',
+                          color: '#fde047',
+                        }}
+                      >
+                        <span className="text-[9px] font-black leading-none tracking-widest" style={{ color: '#fde047', opacity: 0.85 }}>
+                          BR
+                        </span>
+                        <span className="text-xs font-black tracking-wider mt-0.5" style={{ color: '#fde047' }}>
                           {vehicle?.plate || 'S/PLACA'}
                         </span>
                       </div>

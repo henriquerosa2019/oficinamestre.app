@@ -1555,7 +1555,17 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                 <div className="panel summary-panel">
                   <div className="summary-top">
                     <span>
-                      <b>{plateInput || 'SEM PLACA'}</b> &nbsp; {quickModel || (currentVehicle ? `${currentVehicle.brand} ${currentVehicle.model}` : 'Veículo')} <i>•</i> {quickClientName || (currentClient ? currentClient.name : 'Cliente')}
+                      <b
+                        className="font-mono font-black px-2 py-0.5 rounded inline-block"
+                        style={{
+                          backgroundColor: '#000000',
+                          color: '#fde047',
+                          border: '1px solid rgba(253, 224, 71, 0.55)',
+                        }}
+                      >
+                        {plateInput || 'SEM PLACA'}
+                      </b>{' '}
+                      &nbsp; {quickModel || (currentVehicle ? `${currentVehicle.brand} ${currentVehicle.model}` : 'Veículo')} <i>•</i> {quickClientName || (currentClient ? currentClient.name : 'Cliente')}
                     </span>
                     <span>Queixa: {complaintDescription || 'Não informada'}</span>
                   </div>
@@ -1905,7 +1915,19 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                   </div>
                   <div>
                     <small>VEÍCULO</small>
-                    <b>{quickModel || (currentVehicle ? `${currentVehicle.brand} ${currentVehicle.model}` : 'Veículo')} · {plateInput || 'SEM PLACA'}</b>
+                    <b>
+                      {quickModel || (currentVehicle ? `${currentVehicle.brand} ${currentVehicle.model}` : 'Veículo')}{' '}
+                      <span
+                        className="font-mono font-black px-2 py-0.5 rounded inline-block ml-1"
+                        style={{
+                          backgroundColor: '#000000',
+                          color: '#fde047',
+                          border: '1px solid rgba(253, 224, 71, 0.55)',
+                        }}
+                      >
+                        {plateInput || 'SEM PLACA'}
+                      </span>
+                    </b>
                   </div>
                   <div>
                     <small>VALIDADE DA PROPOSTA</small>
@@ -2194,7 +2216,20 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                           return lastVeh ? (
                             <div className="text-[11px] text-emerald-400 font-medium flex items-center gap-1 mt-0.5">
                               <Car className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                              <span>Último veículo: <strong className="font-mono text-amber-300">{lastVeh.plate}</strong> - {lastVeh.brand} {lastVeh.model} ({lastVeh.mileage ? `${lastVeh.mileage.toLocaleString('pt-BR')} km` : ''})</span>
+                              <span>
+                                Último veículo:{' '}
+                                <strong
+                                  className="font-mono font-black px-1.5 py-0.5 rounded inline-block"
+                                  style={{
+                                    backgroundColor: '#000000',
+                                    color: '#fde047',
+                                    border: '1px solid rgba(253, 224, 71, 0.55)',
+                                  }}
+                                >
+                                  {lastVeh.plate}
+                                </strong>{' '}
+                                - {lastVeh.brand} {lastVeh.model} ({lastVeh.mileage ? `${lastVeh.mileage.toLocaleString('pt-BR')} km` : ''})
+                              </span>
                             </div>
                           ) : (
                             <div className="text-[11px] text-slate-400 mt-0.5">Nenhum veículo vinculado ainda</div>
