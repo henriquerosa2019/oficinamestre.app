@@ -1248,15 +1248,30 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
           {isWaitingApproval && (
             <div className="space-y-4">
               {/* Banner de Status */}
-              <div className="p-3 bg-yellow-500/10 border border-yellow-500/30 rounded-xl flex items-center gap-3">
-                <Clock className="w-5 h-5 text-yellow-400 shrink-0" />
-                <div>
-                  <h4 className="text-xs font-bold text-yellow-300">Aguardando Autorização do Cliente</h4>
-                  <p className="text-[11px] text-yellow-200/80">
-                    O orçamento foi formulado. Envie a proposta pelo WhatsApp para autorização.
-                  </p>
-                </div>
-              </div>
+              {(() => {
+                const statusVisual = getOrderStatusVisual(status);
+                return (
+                  <div
+                    className="p-3.5 rounded-xl flex items-center gap-3 shadow-sm"
+                    style={{
+                      backgroundColor: statusVisual.backgroundColor,
+                      border: `1px solid ${statusVisual.borderColor}`,
+                    }}
+                  >
+                    <Clock className="w-5 h-5 shrink-0" style={{ color: statusVisual.color }} />
+                    <div>
+                      <h4 className="text-xs sm:text-sm font-black" style={{ color: statusVisual.color }}>
+                        {status === 'orcamento'
+                          ? 'Em Orçamento — Aguardando Autorização do Cliente'
+                          : 'Aguardando Autorização do Cliente'}
+                      </h4>
+                      <p className="text-[11px] font-medium" style={{ color: '#f1f5f9' }}>
+                        O orçamento foi formulado. Envie a proposta pelo WhatsApp para autorização.
+                      </p>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Seção 3.1: Diagnóstico e Queixa Inicial */}
               <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
@@ -1413,7 +1428,7 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                   {order.services.map((s) => (
                     <div key={s.id} className="p-2.5 flex items-center justify-between text-xs">
                       <div className="flex items-center gap-2">
-                        <span className="px-1.5 py-0.5 bg-sky-500/10 text-sky-400 text-[10px] font-bold rounded">
+                        <span className="px-1.5 py-0.5 bg-sky-100 text-sky-800 border border-sky-200 text-[10px] font-bold rounded">
                           Serviço
                         </span>
                         <span className="font-bold text-slate-900">{s.description}</span>
@@ -1427,7 +1442,7 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                   {order.parts.map((p) => (
                     <div key={p.id} className="p-2.5 flex items-center justify-between text-xs">
                       <div className="flex items-center gap-2">
-                        <span className="px-1.5 py-0.5 bg-amber-500/10 text-amber-400 text-[10px] font-bold rounded">
+                        <span className="px-1.5 py-0.5 bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold rounded">
                           Peça ({p.quantity}x)
                         </span>
                         <span className="font-bold text-slate-900">{p.description}</span>
