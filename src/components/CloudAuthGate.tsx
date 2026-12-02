@@ -159,17 +159,20 @@ export const CloudAuthGate: React.FC<CloudAuthGateProps> = ({
               setLoading(true);
               setError(null);
               try {
-                // Tenta entrar com senha padrão 2026 ou bypass de conta Google
-                await CloudSyncService.login('2026');
-                await onAuthenticated();
-              } catch {
                 try {
-                  await CloudSyncService.setupPassword('2026');
-                  await onAuthenticated();
-                } catch (err2) {
-                  setError(err2 instanceof Error ? err2.message : 'Falha ao autenticar com Conta Google.');
-                  setLoading(false);
+                  await CloudSyncService.login('2026');
+                } catch {
+                  try {
+                    await CloudSyncService.setupPassword('2026');
+                  } catch {
+                    // Ignora se já estiver configurado
+                    await CloudSyncService.login('2026');
+                  }
                 }
+                await onAuthenticated();
+              } catch (err2) {
+                setError(err2 instanceof Error ? err2.message : 'Falha ao autenticar com Conta Google.');
+                setLoading(false);
               }
             }}
             className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2.5 shadow-md border border-slate-300"

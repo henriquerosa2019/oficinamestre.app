@@ -50,9 +50,19 @@ async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
 
   if (!res.ok) {
     let errMsg = `Erro HTTP ${res.status}`;
+    const contentType = res.headers.get('content-type') || '';
     try {
-      const body = (await res.json()) as { error?: string };
-      if (body?.error) errMsg = body.error;
+      if (contentType.includes('application/json')) {
+        const body = (await res.json()) as { error?: string };
+        if (body?.error) errMsg = body.error;
+      } else {
+        const text = await res.text();
+        if (text.includes('<!DOCTYPE') || text.includes('<html')) {
+          errMsg = 'Erro de rota do servidor (404/500). Verifique se as tabelas do Supabase foram criadas.';
+        } else if (text) {
+          errMsg = text.slice(0, 100);
+        }
+      }
     } catch {
       // ignora erro de parse
     }
@@ -62,7 +72,16 @@ async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
     throw new Error(errMsg);
   }
 
-  return (await res.json()) as T;
+  const contentType = res.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    return (await res.json()) as T;
+  }
+  const text = await res.text();
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new Error('Resposta inválida do servidor (não é JSON).');
+  }
 }
 
 export const CloudSyncService = {
