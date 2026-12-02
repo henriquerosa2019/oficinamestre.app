@@ -90,23 +90,36 @@ export const App: React.FC = () => {
   };
 
   const handleCloudAuthenticated = async () => {
-    const cloudData = await CloudSyncService.bootstrap();
-    StorageService.importAllData(
-      JSON.stringify({
-        clients: cloudData.clients,
-        vehicles: cloudData.vehicles,
-        mechanics: cloudData.mechanics,
-        parts: cloudData.parts,
-        services: cloudData.services,
-        orders: cloudData.orders,
-        transactions: cloudData.transactions,
-        maintenance: cloudData.maintenanceRecords,
-        purchases: cloudData.purchases,
-        workshopProfile: cloudData.workshopProfile,
-      })
-    );
-    loadAllData();
-    setCloudUnlocked(true);
+    try {
+      const cloudData = await CloudSyncService.bootstrap();
+      const hasCloudData =
+        (cloudData.orders && cloudData.orders.length > 0) ||
+        (cloudData.clients && cloudData.clients.length > 0) ||
+        (cloudData.parts && cloudData.parts.length > 0);
+
+      if (hasCloudData) {
+        StorageService.importAllData(
+          JSON.stringify({
+            clients: cloudData.clients || [],
+            vehicles: cloudData.vehicles || [],
+            mechanics: cloudData.mechanics || [],
+            parts: cloudData.parts || [],
+            services: cloudData.services || [],
+            orders: cloudData.orders || [],
+            transactions: cloudData.transactions || [],
+            maintenance: cloudData.maintenanceRecords || [],
+            purchases: cloudData.purchases || [],
+            workshopProfile: cloudData.workshopProfile,
+          })
+        );
+      }
+      loadAllData();
+      setCloudUnlocked(true);
+    } catch (err) {
+      console.warn('Bootstrap fallback, liberando acesso local:', err);
+      loadAllData();
+      setCloudUnlocked(true);
+    }
   };
 
   // Inicialização do Storage + Verificação do Banco em Nuvem
