@@ -1675,7 +1675,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                               inputMode="decimal"
                               value={item.price}
                               onChange={(e) => handleUpdateServicePrice(item.id, Number(e.target.value))}
-                              className="w-24 bg-[#19263b] text-right text-xs font-bold text-[#edf2fb] border border-[#2b3d5b] rounded px-2 py-1"
+                              className="service-price-input w-24 bg-[#19263b] text-right text-xs font-bold text-white border border-[#2b3d5b] rounded px-2 py-1"
                             />
                             <button
                               type="button"

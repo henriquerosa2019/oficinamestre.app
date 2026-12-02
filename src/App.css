@@ -229,6 +229,9 @@
 .ux-reference .line-item { border-color: var(--ux-border); color: var(--ux-ink); }
 .ux-reference .line-item span,
 .ux-reference .line-item .text-\[\#edf2fb\] { color: var(--ux-ink); }
+.ux-reference .line-item .text-white,
+.ux-reference .line-item input.service-price-input,
+.ux-reference .line-item input[type="number"] { color: #ffffff !important; font-weight: 700 !important; }
 .ux-reference .line-item > b,
 .ux-reference .labor-total span > b,
 .ux-reference .labor-total > div { color: var(--ux-accent); }
