@@ -1163,6 +1163,18 @@ export function createApiRouter(): Router {
 
 const vercelApp = express();
 vercelApp.use(express.json({ limit: '2mb' }));
+vercelApp.use((req, _res, next) => {
+  const rawPath = req.query?.__path;
+  const normalized = Array.isArray(rawPath) ? rawPath.join('/') : typeof rawPath === 'string' ? rawPath : '';
+  if (normalized) {
+    const cleanPath = normalized.startsWith('/') ? normalized : `/${normalized}`;
+    const urlObj = new URL(req.url, 'http://localhost');
+    urlObj.searchParams.delete('__path');
+    const qs = urlObj.searchParams.toString();
+    req.url = `/api${cleanPath}${qs ? `?${qs}` : ''}`;
+  }
+  next();
+});
 const sharedRouter = createApiRouter();
 vercelApp.use('/api', sharedRouter);
 vercelApp.use('/', sharedRouter);
