@@ -364,7 +364,14 @@ Não há custos ou pendências financeiras registradas. Agradecemos pelo contato
   // Abre diretamente a janela do WhatsApp
   openWhatsAppChat(phone: string, text: string): void {
     const link = this.createWhatsAppLink(phone, text);
-    window.open(link, '_blank', 'noopener,noreferrer');
+    const win = window.open(link, '_blank', 'noopener,noreferrer');
+    if (!win) {
+      const a = document.createElement('a');
+      a.href = link;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.click();
+    }
   },
 
   // Copia texto para a área de transferência do sistema

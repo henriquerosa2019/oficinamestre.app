@@ -1,0 +1,229 @@
+import type {
+  Client,
+  FinancialTransaction,
+  MaintenanceRecord,
+  Mechanic,
+  Part,
+  ServiceItem,
+  ServiceOrder,
+  SupplierPurchase,
+  Vehicle,
+  WorkshopProfile,
+} from '../types';
+
+export interface AuthStatusResponse {
+  cloudConfigured: boolean;
+  authRequired: boolean;
+  needsSetup: boolean;
+}
+
+export interface BootstrapPayload {
+  workshopProfile: WorkshopProfile;
+  mechanics: Mechanic[];
+  clients: Client[];
+  vehicles: Vehicle[];
+  parts: Part[];
+  services: ServiceItem[];
+  purchases: SupplierPurchase[];
+  orders: ServiceOrder[];
+  transactions: FinancialTransaction[];
+  maintenanceRecords: MaintenanceRecord[];
+}
+
+// Token mantido estritamente em memória (nunca em localStorage/sessionStorage)
+let inMemoryToken: string | null = null;
+let cloudActive = false;
+
+async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
+  const headers = new Headers(options.headers);
+  if (!headers.has('Content-Type') && options.body) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (inMemoryToken) {
+    headers.set('Authorization', `Bearer ${inMemoryToken}`);
+  }
+
+  const res = await fetch(url, {
+    ...options,
+    headers,
+  });
+
+  if (!res.ok) {
+    let errMsg = `Erro HTTP ${res.status}`;
+    try {
+      const body = (await res.json()) as { error?: string };
+      if (body?.error) errMsg = body.error;
+    } catch {
+      // ignora erro de parse
+    }
+    if (res.status === 401) {
+      inMemoryToken = null;
+    }
+    throw new Error(errMsg);
+  }
+
+  return (await res.json()) as T;
+}
+
+export const CloudSyncService = {
+  isCloudActive(): boolean {
+    return cloudActive;
+  },
+
+  hasToken(): boolean {
+    return Boolean(inMemoryToken);
+  },
+
+  clearToken(): void {
+    inMemoryToken = null;
+  },
+
+  async getAuthStatus(): Promise<AuthStatusResponse> {
+    const status = await apiFetch<AuthStatusResponse>('/api/auth/status');
+    cloudActive = status.cloudConfigured;
+    return status;
+  },
+
+  async setupPassword(password: string): Promise<void> {
+    const res = await apiFetch<{ token: string }>('/api/auth/setup', {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    });
+    inMemoryToken = res.token;
+  },
+
+  async login(password: string): Promise<void> {
+    const res = await apiFetch<{ token: string }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    });
+    inMemoryToken = res.token;
+  },
+
+  async bootstrap(): Promise<BootstrapPayload> {
+    return apiFetch<BootstrapPayload>('/api/data/bootstrap');
+  },
+
+  async saveWorkshopProfile(profile: WorkshopProfile): Promise<void> {
+    if (!cloudActive || !inMemoryToken) return;
+    await apiFetch('/api/data/workshop-profile', {
+      method: 'PUT',
+      body: JSON.stringify(profile),
+    });
+  },
+
+  async saveClient(client: Client): Promise<void> {
+    if (!cloudActive || !inMemoryToken) return;
+    await apiFetch('/api/data/clients', {
+      method: 'POST',
+      body: JSON.stringify(client),
+    });
+  },
+
+  async deleteClient(id: string): Promise<void> {
+    if (!cloudActive || !inMemoryToken) return;
+    await apiFetch(`/api/data/clients/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  async saveVehicle(vehicle: Vehicle): Promise<void> {
+    if (!cloudActive || !inMemoryToken) return;
+    await apiFetch('/api/data/vehicles', {
+      method: 'POST',
+      body: JSON.stringify(vehicle),
+    });
+  },
+
+  async deleteVehicle(id: string): Promise<void> {
+    if (!cloudActive || !inMemoryToken) return;
+    await apiFetch(`/api/data/vehicles/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  async savePart(part: Part): Promise<void> {
+    if (!cloudActive || !inMemoryToken) return;
+    await apiFetch('/api/data/parts', {
+      method: 'POST',
+      body: JSON.stringify(part),
+    });
+  },
+
+  async syncAllParts(parts: Part[]): Promise<void> {
+    if (!cloudActive || !inMemoryToken || parts.length === 0) return;
+    await apiFetch('/api/data/parts/bulk', {
+      method: 'POST',
+      body: JSON.stringify({ parts }),
+    });
+  },
+
+  async deletePart(id: string): Promise<void> {
+    if (!cloudActive || !inMemoryToken) return;
+    await apiFetch(`/api/data/parts/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  async savePurchase(purchase: SupplierPurchase): Promise<void> {
+    if (!cloudActive || !inMemoryToken) return;
+    await apiFetch('/api/data/purchases', {
+      method: 'POST',
+      body: JSON.stringify(purchase),
+    });
+  },
+
+  async deletePurchase(id: string): Promise<void> {
+    if (!cloudActive || !inMemoryToken) return;
+    await apiFetch(`/api/data/purchases/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  async saveOrder(order: ServiceOrder): Promise<void> {
+    if (!cloudActive || !inMemoryToken) return;
+    await apiFetch('/api/data/orders', {
+      method: 'POST',
+      body: JSON.stringify(order),
+    });
+  },
+
+  async deleteOrder(id: string): Promise<void> {
+    if (!cloudActive || !inMemoryToken) return;
+    await apiFetch(`/api/data/orders/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  async saveTransaction(tx: FinancialTransaction): Promise<void> {
+    if (!cloudActive || !inMemoryToken) return;
+    await apiFetch('/api/data/transactions', {
+      method: 'POST',
+      body: JSON.stringify(tx),
+    });
+  },
+
+  async deleteTransaction(id: string): Promise<void> {
+    if (!cloudActive || !inMemoryToken) return;
+    await apiFetch(`/api/data/transactions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  async saveMaintenanceRecord(record: MaintenanceRecord): Promise<void> {
+    if (!cloudActive || !inMemoryToken) return;
+    await apiFetch('/api/data/maintenance', {
+      method: 'POST',
+      body: JSON.stringify(record),
+    });
+  },
+
+  async updateMaintenanceContactStatus(
+    recordIds: string[],
+    contactStatus: 'pendente' | 'avisado' | 'agendado'
+  ): Promise<void> {
+    if (!cloudActive || !inMemoryToken) return;
+    await apiFetch('/api/data/maintenance/contact-status', {
+      method: 'PATCH',
+      body: JSON.stringify({ recordIds, contactStatus }),
+    });
+  },
+
+  async deleteMaintenanceRecord(id: string): Promise<void> {
+    if (!cloudActive || !inMemoryToken) return;
+    await apiFetch(`/api/data/maintenance/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  async resetDatabase(): Promise<void> {
+    if (!cloudActive || !inMemoryToken) return;
+    await apiFetch('/api/data/reset', { method: 'POST' });
+  },
+};

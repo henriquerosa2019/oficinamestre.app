@@ -1,0 +1,6 @@
+{
+  "name": "OficinaMestre Pro",
+  "description": "Sistema Ágil de Gestão para Oficinas Mecânicas, Peças, Clientes e Orçamentos via WhatsApp",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
