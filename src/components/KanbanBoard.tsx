@@ -49,11 +49,11 @@ interface KanbanBoardProps {
 }
 
 const KANBAN_COLUMNS: { status: OrderStatus; label: string; color: string; badgeClass: string }[] = [
-  { status: 'orcamento', label: '1. Orçamento / Recepção', color: 'border-slate-700', badgeClass: 'bg-black text-slate-300 border border-slate-700 font-semibold' },
+  { status: 'orcamento', label: '1. Orçamento / Recepção', color: 'border-orange-500/50', badgeClass: 'bg-black text-orange-400 border border-orange-500 font-bold' },
   { status: 'aguardando_aprovacao', label: '2. Aguardando Aprovação', color: 'border-yellow-400/50', badgeClass: 'bg-black text-yellow-300 border border-yellow-300 font-bold' },
   { status: 'aprovado', label: '3. Aprovado / Peças', color: 'border-blue-500/50', badgeClass: 'bg-black text-sky-400 border border-sky-500 font-bold' },
-  { status: 'em_andamento', label: '4. Em Execução no Pátio', color: 'border-orange-500/50', badgeClass: 'bg-black text-orange-400 border border-orange-500 font-bold' },
-  { status: 'pronto', label: '5. Pronto para Retirada', color: 'border-emerald-500/50', badgeClass: 'bg-black text-emerald-400 border border-emerald-500 font-bold' },
+  { status: 'em_andamento', label: '4. Em Execução no Pátio', color: 'border-green-500/50', badgeClass: 'bg-black text-green-400 border border-green-500 font-bold' },
+  { status: 'pronto', label: '5. Pronto para Retirada', color: 'border-lime-400/50', badgeClass: 'bg-black text-lime-300 border border-lime-400 font-bold' },
   { status: 'finalizado', label: '6. Entregue / Faturado', color: 'border-green-800', badgeClass: 'bg-black text-emerald-500 border border-emerald-600/80 font-semibold' },
 ];
 
@@ -967,20 +967,28 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                           {mechanic?.name || 'Não atribuído'}
                         </td>
                         <td className="py-3 px-4">
-                          {order.status === 'em_andamento' ? (
+                          {order.status === 'orcamento' ? (
                             <span
                               className="bg-black text-orange-400 border border-orange-500 text-xs px-2.5 py-0.5 rounded-md font-bold shadow-sm inline-flex items-center gap-1"
                               style={{ backgroundColor: '#000000', color: '#fb923c', borderColor: '#f97316' }}
                             >
-                              <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse shrink-0"></span>
+                              <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: '#fb923c' }}></span>
+                              Orçamento
+                            </span>
+                          ) : order.status === 'em_andamento' ? (
+                            <span
+                              className="bg-black text-green-400 border border-green-500 text-xs px-2.5 py-0.5 rounded-md font-bold shadow-sm inline-flex items-center gap-1"
+                              style={{ backgroundColor: '#000000', color: '#4ade80', borderColor: '#22c55e' }}
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full animate-pulse shrink-0" style={{ backgroundColor: '#4ade80' }}></span>
                               Em Execução
                             </span>
                           ) : order.status === 'pronto' ? (
                             <span
-                              className="bg-black text-emerald-400 border border-emerald-500 text-xs px-2.5 py-0.5 rounded-md font-bold shadow-sm inline-flex items-center gap-1"
-                              style={{ backgroundColor: '#000000', color: '#34d399', borderColor: '#10b981' }}
+                              className="bg-black text-lime-300 border border-lime-400 text-xs px-2.5 py-0.5 rounded-md font-bold shadow-sm inline-flex items-center gap-1"
+                              style={{ backgroundColor: '#000000', color: '#ccff00', borderColor: '#a3e635' }}
                             >
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>
+                              <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: '#ccff00' }}></span>
                               Pronto para Entrega
                             </span>
                           ) : order.status === 'aguardando_aprovacao' ? (
@@ -988,28 +996,28 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                               className="bg-black text-yellow-300 border border-yellow-300 text-xs px-2.5 py-0.5 rounded-md font-bold shadow-sm inline-flex items-center gap-1"
                               style={{ backgroundColor: '#000000', color: '#fde047', borderColor: '#fde047' }}
                             >
-                              <span className="w-1.5 h-1.5 rounded-full bg-yellow-300 shrink-0"></span>
+                              <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: '#fde047' }}></span>
                               Aguardando Aprovação
                             </span>
                           ) : order.status === 'aprovado' ? (
                             <span
                               className="bg-black text-sky-400 border border-sky-500 text-xs px-2.5 py-0.5 rounded-md font-bold shadow-sm inline-flex items-center gap-1"
-                              style={{ backgroundColor: '#000000' }}
+                              style={{ backgroundColor: '#000000', color: '#38bdf8', borderColor: '#0ea5e9' }}
                             >
-                              <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shrink-0"></span>
+                              <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: '#38bdf8' }}></span>
                               Aprovado
                             </span>
                           ) : order.status === 'finalizado' ? (
                             <span
                               className="bg-black text-green-500 border border-green-600 text-xs px-2.5 py-0.5 rounded-md font-semibold shadow-sm inline-block"
-                              style={{ backgroundColor: '#000000' }}
+                              style={{ backgroundColor: '#000000', color: '#22c55e', borderColor: '#16a34a' }}
                             >
                               Finalizada / Paga
                             </span>
                           ) : (
                             <span
-                              className="text-xs px-2.5 py-0.5 rounded-md bg-black border border-slate-700 text-slate-300 capitalize font-medium inline-block"
-                              style={{ backgroundColor: '#000000' }}
+                              className="text-xs px-2.5 py-0.5 rounded-md bg-black border border-red-500 text-red-400 capitalize font-medium inline-block"
+                              style={{ backgroundColor: '#000000', color: '#f87171', borderColor: '#ef4444' }}
                             >
                               {order.status.replace('_', ' ')}
                             </span>

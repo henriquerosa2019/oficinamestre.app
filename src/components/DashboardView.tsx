@@ -122,9 +122,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       case 'orcamento':
         return (
           <span
-            className="bg-black text-slate-300 border border-slate-700 text-xs px-2.5 py-1 rounded-md font-semibold shadow-sm inline-flex items-center gap-1.5"
-            style={{ backgroundColor: '#000000' }}
+            className="bg-black text-orange-400 border border-orange-500 text-xs px-2.5 py-1 rounded-md font-bold shadow-sm inline-flex items-center gap-1.5"
+            style={{ backgroundColor: '#000000', color: '#fb923c', borderColor: '#f97316' }}
           >
+            <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: '#fb923c' }}></span>
             Orçamento
           </span>
         );
@@ -134,7 +135,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             className="bg-black text-yellow-300 border border-yellow-400 text-xs px-2.5 py-1 rounded-md font-bold shadow-sm inline-flex items-center gap-1.5"
             style={{ backgroundColor: '#000000', color: '#fde047', borderColor: '#fde047' }}
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-yellow-300 shrink-0"></span>
+            <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: '#fde047' }}></span>
             Aguardando Aprovação
           </span>
         );
@@ -142,29 +143,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         return (
           <span
             className="bg-black text-sky-400 border border-sky-500 text-xs px-2.5 py-1 rounded-md font-bold shadow-sm inline-flex items-center gap-1.5"
-            style={{ backgroundColor: '#000000' }}
+            style={{ backgroundColor: '#000000', color: '#38bdf8', borderColor: '#0ea5e9' }}
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shrink-0"></span>
+            <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: '#38bdf8' }}></span>
             Aprovado
           </span>
         );
       case 'em_andamento':
         return (
           <span
-            className="bg-black text-orange-400 border border-orange-500 text-xs px-2.5 py-1 rounded-md font-bold shadow-sm inline-flex items-center gap-1.5"
-            style={{ backgroundColor: '#000000', color: '#fb923c', borderColor: '#f97316' }}
+            className="bg-black text-green-400 border border-green-500 text-xs px-2.5 py-1 rounded-md font-bold shadow-sm inline-flex items-center gap-1.5"
+            style={{ backgroundColor: '#000000', color: '#4ade80', borderColor: '#22c55e' }}
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse shrink-0"></span>
+            <span className="w-1.5 h-1.5 rounded-full animate-pulse shrink-0" style={{ backgroundColor: '#4ade80' }}></span>
             Em Execução
           </span>
         );
       case 'pronto':
         return (
           <span
-            className="bg-black text-emerald-400 border border-emerald-500 text-xs px-2.5 py-1 rounded-md font-bold shadow-sm inline-flex items-center gap-1.5"
-            style={{ backgroundColor: '#000000', color: '#34d399', borderColor: '#10b981' }}
+            className="bg-black text-lime-300 border border-lime-400 text-xs px-2.5 py-1 rounded-md font-bold shadow-sm inline-flex items-center gap-1.5"
+            style={{ backgroundColor: '#000000', color: '#ccff00', borderColor: '#a3e635' }}
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>
+            <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: '#ccff00' }}></span>
             Pronto para Entrega
           </span>
         );
@@ -172,7 +173,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         return (
           <span
             className="bg-black text-green-500 border border-green-600 text-xs px-2.5 py-1 rounded-md font-semibold shadow-sm inline-flex items-center gap-1.5"
-            style={{ backgroundColor: '#000000' }}
+            style={{ backgroundColor: '#000000', color: '#22c55e', borderColor: '#16a34a' }}
           >
             Finalizada / Paga
           </span>
@@ -181,7 +182,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         return (
           <span
             className="bg-black text-red-400 border border-red-500 text-xs px-2.5 py-1 rounded-md font-medium shadow-sm inline-flex items-center gap-1.5"
-            style={{ backgroundColor: '#000000' }}
+            style={{ backgroundColor: '#000000', color: '#f87171', borderColor: '#ef4444' }}
           >
             Cancelada
           </span>
