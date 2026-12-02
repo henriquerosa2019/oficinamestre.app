@@ -156,22 +156,30 @@ export const CloudAuthGate: React.FC<CloudAuthGateProps> = ({
             type="button"
             disabled={loading}
             onClick={async () => {
+              const emailInput = window.prompt('Digite o e-mail da sua Conta Google (ex: seuemail@gmail.com):', 'henrique.rosa@poli.ufrj.br');
+              if (!emailInput || !emailInput.includes('@')) {
+                if (emailInput !== null) {
+                  setError('E-mail do Google inválido.');
+                }
+                return;
+              }
+
               setLoading(true);
               setError(null);
               try {
+                // Tenta entrar ou configurar usando o e-mail Google como chave mestre
                 try {
-                  await CloudSyncService.login('2026');
+                  await CloudSyncService.login(emailInput.trim().toLowerCase());
                 } catch {
                   try {
-                    await CloudSyncService.setupPassword('2026');
+                    await CloudSyncService.setupPassword(emailInput.trim().toLowerCase());
                   } catch {
-                    // Ignora se já estiver configurado
-                    await CloudSyncService.login('2026');
+                    await CloudSyncService.login(emailInput.trim().toLowerCase());
                   }
                 }
                 await onAuthenticated();
               } catch (err2) {
-                setError(err2 instanceof Error ? err2.message : 'Falha ao autenticar com Conta Google.');
+                setError(err2 instanceof Error ? err2.message : 'Falha ao autenticar com a Conta Google.');
                 setLoading(false);
               }
             }}
