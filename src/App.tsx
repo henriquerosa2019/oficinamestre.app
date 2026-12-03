@@ -303,6 +303,18 @@ export const App: React.FC = () => {
     };
   }, [cloudConfigured, cloudUnlocked, syncFromCloud]);
 
+  // Sempre abrir qualquer tela principal no topo ao trocar de aba
+  useEffect(() => {
+    const resetWindowScroll = () => {
+      window.scrollTo(0, 0);
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    };
+    resetWindowScroll();
+    const rafId = requestAnimationFrame(resetWindowScroll);
+    return () => cancelAnimationFrame(rafId);
+  }, [activeTab]);
+
   // Ações de Gestão do Perfil da Oficina
   const handleSaveWorkshopProfile = (updatedProfile: WorkshopProfile) => {
     StorageService.saveWorkshopProfile(updatedProfile);

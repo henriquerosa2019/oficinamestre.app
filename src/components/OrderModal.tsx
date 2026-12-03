@@ -212,6 +212,20 @@ export const OrderModal: React.FC<OrderModalProps> = ({
   const [activeTab, setActiveTab] = useState<'diagnostico' | 'itens' | 'fechamento'>(
     isEditing ? 'itens' : 'diagnostico'
   );
+  const modalBackdropRef = useRef<HTMLDivElement | null>(null);
+  const contentAreaRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const resetScroll = () => {
+      if (contentAreaRef.current) contentAreaRef.current.scrollTop = 0;
+      if (modalBackdropRef.current) modalBackdropRef.current.scrollTop = 0;
+      window.scrollTo(0, 0);
+    };
+    resetScroll();
+    const rafId = requestAnimationFrame(resetScroll);
+    return () => cancelAnimationFrame(rafId);
+  }, [activeTab, isOpen]);
 
   // Modo Mecânico vs. Modo Dono (Ocultar Custo Real e Margem da Oficina)
   const [showProfitDetails, setShowProfitDetails] = useState<boolean>(false);
@@ -928,6 +942,9 @@ export const OrderModal: React.FC<OrderModalProps> = ({
 
   // Persiste Cliente, Veículo e rascunho da OS imediatamente ao avançar de etapa
   const handleMoveToTab = (nextTab: 'diagnostico' | 'itens' | 'fechamento') => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     if (
       !isReadOnly &&
       activeTab !== nextTab &&
@@ -1642,7 +1659,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-0 sm:p-4">
+    <div ref={modalBackdropRef} className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-0 sm:p-4">
         <main className="os-shell ux-reference w-full max-w-6xl h-[100dvh] sm:h-[94vh] max-h-[100dvh] sm:max-h-[94vh] flex flex-col rounded-none sm:rounded-2xl overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-200">
           {/* TOPBAR ESTILO V0 AUTOMOTIVO */}
           <header className="topbar">
@@ -1716,7 +1733,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
           </nav>
 
           {/* ÁREA DE CONTEÚDO COM ROLAGEM SUAVE */}
-          <section className="content-area overflow-y-auto flex-1">
+          <section ref={contentAreaRef} className="content-area overflow-y-auto flex-1">
             {/* ETAPA 1: DIAGNÓSTICO & ENTRADA */}
             {activeTab === 'diagnostico' && (
               <div className="panel entry-panel">
@@ -2574,8 +2591,8 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                 type="button"
                 className="back-button"
                 onClick={() => {
-                  if (activeTab === 'fechamento') setActiveTab('itens');
-                  else if (activeTab === 'itens') setActiveTab('diagnostico');
+                  if (activeTab === 'fechamento') handleMoveToTab('itens');
+                  else if (activeTab === 'itens') handleMoveToTab('diagnostico');
                 }}
                 disabled={activeTab === 'diagnostico'}
               >

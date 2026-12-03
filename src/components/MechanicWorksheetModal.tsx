@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import QRCode from 'qrcode';
 import {
   ServiceOrder,
@@ -353,6 +353,29 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
   const isExecution = status === 'em_andamento' || status === 'aprovado';
   const isReady = status === 'pronto';
   const isWaitingApproval = status === 'aguardando_aprovacao' || status === 'orcamento';
+
+  const worksheetBodyRef = useRef<HTMLDivElement | null>(null);
+  const releaseBodyRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const resetScroll = () => {
+      if (worksheetBodyRef.current) worksheetBodyRef.current.scrollTop = 0;
+    };
+    resetScroll();
+    const rafId = requestAnimationFrame(resetScroll);
+    return () => cancelAnimationFrame(rafId);
+  }, [status, isOpen]);
+
+  useEffect(() => {
+    if (!showReleaseModal) return;
+    const resetScroll = () => {
+      if (releaseBodyRef.current) releaseBodyRef.current.scrollTop = 0;
+    };
+    resetScroll();
+    const rafId = requestAnimationFrame(resetScroll);
+    return () => cancelAnimationFrame(rafId);
+  }, [showReleaseModal]);
 
   // Métricas de progresso de execução
   const completedServicesCount = order.services.filter((s) => s.completed).length;
@@ -1021,7 +1044,7 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
         </div>
 
         {/* CORPO DO MODAL - ROLÁVEL */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 pb-8 space-y-5 bg-[#f8fafc]">
+        <div ref={worksheetBodyRef} className="flex-1 overflow-y-auto p-4 sm:p-5 pb-8 space-y-5 bg-[#f8fafc]">
 
           {/* ======================================================== */}
           {/* TELA 1: EM EXECUÇÃO (Checklist, Peças, Achados)          */}
@@ -2116,7 +2139,7 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
             </div>
 
             {/* Conteúdo do Diálogo */}
-            <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1 bg-[#f8fafc]">
+            <div ref={releaseBodyRef} className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1 bg-[#f8fafc]">
               
               {/* Status do Cliente e Retirada */}
               <div className="p-3 bg-white border border-slate-200 rounded-xl flex items-center justify-between text-xs shadow-sm">
