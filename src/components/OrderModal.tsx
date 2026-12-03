@@ -161,6 +161,15 @@ export const formatCurrency = (val: number): string => {
   return (val || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
 
+const parseBrCurrencyInput = (raw: string): number => {
+  const cleaned = raw.trim().replace(/[^\d.,]/g, '');
+  if (!cleaned) return NaN;
+  if (cleaned.includes(',')) {
+    return parseFloat(cleaned.replace(/\./g, '').replace(',', '.'));
+  }
+  return parseFloat(cleaned);
+};
+
 export const DEFAULT_QUICK_SERVICES = [
   { name: 'Troca de Óleo e Filtros', value: 70 },
   { name: 'Alinhamento e Balanceamento 3D', value: 120 },
@@ -1122,7 +1131,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
     const partFound = availableParts.find((p) => p.id === pId);
     const qty = customQty !== undefined ? customQty : Math.max(1, partQty);
 
-    const parsedPrice = parseFloat(partPriceInput.replace(',', '.'));
+    const parsedPrice = parseBrCurrencyInput(partPriceInput);
     const hasValidInputPrice = !isNaN(parsedPrice) && parsedPrice >= 0;
 
     if (partFound) {
@@ -2207,7 +2216,15 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                         inputMode="decimal"
                         value={partPriceInput}
                         onChange={(e) => setPartPriceInput(e.target.value.replace(/[^\d,.]/g, ''))}
-                        placeholder="Valor Unit."
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && partSearch.trim()) {
+                            e.preventDefault();
+                            handleAddPart();
+                            setPartSearch('');
+                            setPartPriceInput('');
+                          }
+                        }}
+                        placeholder="Valor (R$)"
                       />
                     </label>
                     <button
@@ -2234,7 +2251,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                         const stockItem = availableParts.find((p) => p.id === item.partId || p.code === item.code);
                         return (
                           <div className="line-item flex-wrap sm:flex-nowrap gap-2 py-2.5" key={item.id}>
-                            <div className="flex-1 min-w-[180px] pr-2">
+                            <div className="flex-1 min-w-[160px] pr-2">
                               <div className="flex items-center gap-2">
                                 <span className="font-semibold text-[#edf2fb] truncate">{item.description}</span>
                                 {stockItem && (
@@ -2250,10 +2267,10 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                                 )}
                               </div>
                               <span className="text-[11px] text-[#7284a1]">
-                                Cód: {item.code || 'S/N'} • R$ {formatCurrency(item.unitPrice)} un.
+                                Cód: {item.code || 'S/N'} • Unit.: R$ {formatCurrency(item.unitPrice)}
                               </span>
                             </div>
-                            <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
                               <div className="flex items-center bg-[#19263b] rounded border border-[#2b3d5b]">
                                 <button
                                   type="button"
@@ -2271,6 +2288,23 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                                   +
                                 </button>
                               </div>
+                              <label
+                                className="flex items-center gap-1 bg-[#19263b] border border-[#2b3d5b] rounded px-2 py-1"
+                                title="Valor unitário da peça (R$)"
+                              >
+                                <small className="text-[10px] font-bold text-slate-300">R$</small>
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  min="0"
+                                  inputMode="decimal"
+                                  aria-label={`Valor unitário de ${item.description}`}
+                                  value={item.unitPrice}
+                                  onFocus={(e) => e.target.select()}
+                                  onChange={(e) => handleUpdatePartUnitPrice(item.id, Number(e.target.value))}
+                                  className="service-price-input w-20 bg-[#19263b] text-right text-xs font-bold text-white outline-none"
+                                />
+                              </label>
                               <b className="text-xs font-bold text-[#ffab00] min-w-[70px] text-right font-mono">
                                 R$ {formatCurrency(item.total || (item.unitPrice * item.quantity))}
                               </b>

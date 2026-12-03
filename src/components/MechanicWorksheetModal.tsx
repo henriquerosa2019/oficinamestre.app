@@ -342,9 +342,9 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
       (p) => p.description.toLowerCase().includes(extraPartName.toLowerCase()) || p.code.toLowerCase() === extraPartName.toLowerCase()
     );
 
-    const unitPrice = extraPartPrice > 0 ? extraPartPrice : (matchedPart?.sellPrice || 50);
-    const unitCost = matchedPart?.costPrice || unitPrice * 0.6;
-    const total = unitPrice * extraPartQty;
+    const unitPrice = extraPartPrice > 0 ? extraPartPrice : (matchedPart?.sellPrice ?? 0);
+    const unitCost = matchedPart?.costPrice ?? (unitPrice * 0.6);
+    const total = Math.round(unitPrice * extraPartQty * 100) / 100;
 
     const newPartItem: OrderPartItem = {
       id: 'poi-' + Date.now(),
@@ -952,7 +952,7 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                     {showAddPartForm && (
                       <div className="mb-3 p-3 bg-slate-900 border border-amber-500/30 rounded-lg animate-fadeIn">
                         <h4 className="text-xs font-bold text-amber-400 mb-2">Solicitar Peça Extra / Insumo</h4>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                           <div className="sm:col-span-2">
                             <input
                               type="text"
@@ -962,14 +962,30 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                               className="w-full px-2.5 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded text-white"
                             />
                           </div>
-                          <div className="flex gap-2">
+                          <div className="flex gap-2 sm:col-span-2">
                             <input
                               type="number"
                               min="1"
                               placeholder="Qtd"
                               value={extraPartQty}
                               onChange={(e) => setExtraPartQty(parseInt(e.target.value) || 1)}
-                              className="w-16 px-2.5 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded text-white text-center"
+                              className="w-16 px-2 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded text-white text-center"
+                            />
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              inputMode="decimal"
+                              placeholder="Valor (R$)"
+                              value={extraPartPrice || ''}
+                              onChange={(e) => setExtraPartPrice(parseFloat(e.target.value) || 0)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && extraPartName.trim()) {
+                                  e.preventDefault();
+                                  handleAddExtraPart();
+                                }
+                              }}
+                              className="w-24 px-2 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded text-white text-right"
                             />
                             <button
                               type="button"
@@ -1448,7 +1464,7 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                 {showAddPartForm && (
                   <div className="mb-3 p-3 bg-slate-900 border border-amber-500/30 rounded-lg animate-fadeIn">
                     <h4 className="text-xs font-bold text-amber-400 mb-2">Adicionar Peça ao Orçamento</h4>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                       <div className="sm:col-span-2">
                         <input
                           type="text"
@@ -1458,13 +1474,24 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                           className="w-full px-2.5 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded text-white"
                         />
                       </div>
-                      <div className="flex gap-2">
+                      <div className="flex gap-2 sm:col-span-2">
                         <input
                           type="number"
-                          placeholder="Preço (R$)"
+                          min="1"
+                          placeholder="Qtd"
+                          value={extraPartQty}
+                          onChange={(e) => setExtraPartQty(parseInt(e.target.value) || 1)}
+                          className="w-16 px-2 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded text-white text-center"
+                        />
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          inputMode="decimal"
+                          placeholder="Valor (R$)"
                           value={extraPartPrice || ''}
                           onChange={(e) => setExtraPartPrice(parseFloat(e.target.value) || 0)}
-                          className="w-20 px-2.5 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded text-white text-right"
+                          className="w-24 px-2 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded text-white text-right"
                         />
                         <button
                           type="button"
