@@ -65,6 +65,7 @@ export const App: React.FC = () => {
 
   const isSyncingRef = useRef(false);
   const activeWritesRef = useRef(0);
+  const writeEpochRef = useRef(0);
   const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   const loadAllData = useCallback(() => {
@@ -85,9 +86,10 @@ export const App: React.FC = () => {
     if (isSyncingRef.current || activeWritesRef.current > 0) return;
 
     isSyncingRef.current = true;
+    const epochAtStart = writeEpochRef.current;
     try {
       const cloudData = await CloudSyncService.bootstrap();
-      if (activeWritesRef.current === 0) {
+      if (activeWritesRef.current === 0 && writeEpochRef.current === epochAtStart) {
         StorageService.hydrateFromCloud(cloudData);
         loadAllData();
       }
@@ -104,6 +106,7 @@ export const App: React.FC = () => {
   const runCloudWrite = useCallback((task: () => Promise<void>) => {
     if (!CloudSyncService.isCloudActive() || !CloudSyncService.hasToken()) return;
     activeWritesRef.current += 1;
+    writeEpochRef.current += 1;
     writeQueueRef.current = writeQueueRef.current
       .catch(() => {})
       .then(() => task())

@@ -47,6 +47,7 @@ async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
 
   const res = await fetch(url, {
     ...options,
+    cache: 'no-store',
     credentials: 'same-origin',
     headers,
   });
@@ -142,7 +143,8 @@ export const CloudSyncService = {
   },
 
   async saveWorkshopProfile(profile: WorkshopProfile): Promise<void> {
-    if (!cloudActive || !inMemoryToken) return;
+    if (!cloudActive) return;
+    if (!this.hasToken()) throw new Error('Sessão expirada. Faça login novamente.');
     await apiFetch('/api/data/workshop-profile', {
       method: 'PUT',
       body: JSON.stringify(profile),
@@ -150,7 +152,8 @@ export const CloudSyncService = {
   },
 
   async saveClient(client: Client): Promise<void> {
-    if (!cloudActive || !inMemoryToken) return;
+    if (!cloudActive) return;
+    if (!this.hasToken()) throw new Error('Sessão expirada. Faça login novamente.');
     await apiFetch('/api/data/clients', {
       method: 'POST',
       body: JSON.stringify(client),
@@ -158,12 +161,14 @@ export const CloudSyncService = {
   },
 
   async deleteClient(id: string): Promise<void> {
-    if (!cloudActive || !inMemoryToken) return;
+    if (!cloudActive) return;
+    if (!this.hasToken()) throw new Error('Sessão expirada. Faça login novamente.');
     await apiFetch(`/api/data/clients/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
   async saveVehicle(vehicle: Vehicle): Promise<void> {
-    if (!cloudActive || !inMemoryToken) return;
+    if (!cloudActive) return;
+    if (!this.hasToken()) throw new Error('Sessão expirada. Faça login novamente.');
     await apiFetch('/api/data/vehicles', {
       method: 'POST',
       body: JSON.stringify(vehicle),
@@ -171,12 +176,14 @@ export const CloudSyncService = {
   },
 
   async deleteVehicle(id: string): Promise<void> {
-    if (!cloudActive || !inMemoryToken) return;
+    if (!cloudActive) return;
+    if (!this.hasToken()) throw new Error('Sessão expirada. Faça login novamente.');
     await apiFetch(`/api/data/vehicles/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
   async savePart(part: Part): Promise<void> {
-    if (!cloudActive || !inMemoryToken) return;
+    if (!cloudActive) return;
+    if (!this.hasToken()) throw new Error('Sessão expirada. Faça login novamente.');
     await apiFetch('/api/data/parts', {
       method: 'POST',
       body: JSON.stringify(part),
@@ -184,7 +191,8 @@ export const CloudSyncService = {
   },
 
   async syncAllParts(parts: Part[]): Promise<void> {
-    if (!cloudActive || !inMemoryToken || parts.length === 0) return;
+    if (!cloudActive || parts.length === 0) return;
+    if (!this.hasToken()) throw new Error('Sessão expirada. Faça login novamente.');
     await apiFetch('/api/data/parts/bulk', {
       method: 'POST',
       body: JSON.stringify({ parts }),
@@ -192,12 +200,14 @@ export const CloudSyncService = {
   },
 
   async deletePart(id: string): Promise<void> {
-    if (!cloudActive || !inMemoryToken) return;
+    if (!cloudActive) return;
+    if (!this.hasToken()) throw new Error('Sessão expirada. Faça login novamente.');
     await apiFetch(`/api/data/parts/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
   async savePurchase(purchase: SupplierPurchase): Promise<void> {
-    if (!cloudActive || !inMemoryToken) return;
+    if (!cloudActive) return;
+    if (!this.hasToken()) throw new Error('Sessão expirada. Faça login novamente.');
     await apiFetch('/api/data/purchases', {
       method: 'POST',
       body: JSON.stringify(purchase),
@@ -205,12 +215,14 @@ export const CloudSyncService = {
   },
 
   async deletePurchase(id: string): Promise<void> {
-    if (!cloudActive || !inMemoryToken) return;
+    if (!cloudActive) return;
+    if (!this.hasToken()) throw new Error('Sessão expirada. Faça login novamente.');
     await apiFetch(`/api/data/purchases/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
   async saveOrder(order: ServiceOrder, client?: Client, vehicle?: Vehicle): Promise<void> {
-    if (!cloudActive || !inMemoryToken) return;
+    if (!cloudActive) return;
+    if (!this.hasToken()) throw new Error('Sessão expirada. Faça login novamente.');
     await apiFetch('/api/data/orders', {
       method: 'POST',
       body: JSON.stringify(
@@ -220,12 +232,14 @@ export const CloudSyncService = {
   },
 
   async deleteOrder(id: string): Promise<void> {
-    if (!cloudActive || !inMemoryToken) return;
+    if (!cloudActive) return;
+    if (!this.hasToken()) throw new Error('Sessão expirada. Faça login novamente.');
     await apiFetch(`/api/data/orders/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
   async saveTransaction(tx: FinancialTransaction): Promise<void> {
-    if (!cloudActive || !inMemoryToken) return;
+    if (!cloudActive) return;
+    if (!this.hasToken()) throw new Error('Sessão expirada. Faça login novamente.');
     await apiFetch('/api/data/transactions', {
       method: 'POST',
       body: JSON.stringify(tx),
@@ -233,12 +247,14 @@ export const CloudSyncService = {
   },
 
   async deleteTransaction(id: string): Promise<void> {
-    if (!cloudActive || !inMemoryToken) return;
+    if (!cloudActive) return;
+    if (!this.hasToken()) throw new Error('Sessão expirada. Faça login novamente.');
     await apiFetch(`/api/data/transactions/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
   async saveMaintenanceRecord(record: MaintenanceRecord): Promise<void> {
-    if (!cloudActive || !inMemoryToken) return;
+    if (!cloudActive) return;
+    if (!this.hasToken()) throw new Error('Sessão expirada. Faça login novamente.');
     await apiFetch('/api/data/maintenance', {
       method: 'POST',
       body: JSON.stringify(record),
@@ -249,7 +265,8 @@ export const CloudSyncService = {
     recordIds: string[],
     contactStatus: 'pendente' | 'avisado' | 'agendado'
   ): Promise<void> {
-    if (!cloudActive || !inMemoryToken) return;
+    if (!cloudActive) return;
+    if (!this.hasToken()) throw new Error('Sessão expirada. Faça login novamente.');
     await apiFetch('/api/data/maintenance/contact-status', {
       method: 'PATCH',
       body: JSON.stringify({ recordIds, contactStatus }),
@@ -257,12 +274,14 @@ export const CloudSyncService = {
   },
 
   async deleteMaintenanceRecord(id: string): Promise<void> {
-    if (!cloudActive || !inMemoryToken) return;
+    if (!cloudActive) return;
+    if (!this.hasToken()) throw new Error('Sessão expirada. Faça login novamente.');
     await apiFetch(`/api/data/maintenance/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
   async resetDatabase(): Promise<void> {
-    if (!cloudActive || !inMemoryToken) return;
+    if (!cloudActive) return;
+    if (!this.hasToken()) throw new Error('Sessão expirada. Faça login novamente.');
     await apiFetch('/api/data/reset', { method: 'POST' });
   },
 };

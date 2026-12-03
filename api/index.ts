@@ -580,6 +580,12 @@ function buildPartPayload(p: Record<string, unknown>) {
 export function createApiRouter(): Router {
   const router = express.Router();
 
+  router.use((_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    next();
+  });
+
   router.get('/health', (_req, res) => {
     res.json({ ok: true, cloudConfigured: Boolean(getSupabaseClient()) });
   });

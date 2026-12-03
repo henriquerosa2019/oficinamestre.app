@@ -254,13 +254,13 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
   const [extraServiceName, setExtraServiceName] = useState('');
   const [extraServicePrice, setExtraServicePrice] = useState(0);
 
-  // Estado de inspeção de saída (para 'pronto')
+  // Estado de inspeção de saída (para 'pronto') — inicia desmarcado para conferência real no pátio
   const [exitInspection, setExitInspection] = useState<ExitInspection>(
     order.exitInspection || {
-      testDriveDone: true,
-      noLeaksOrTools: true,
-      cabinClean: true,
-      fluidsChecked: true,
+      testDriveDone: false,
+      noLeaksOrTools: false,
+      cabinClean: false,
+      fluidsChecked: false,
       notesForReception: '',
     }
   );
@@ -284,7 +284,7 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
     WORKSHOP_PIX_INFO.recipient,
     WORKSHOP_PIX_INFO.city,
     order.netTotal,
-    `OS${order.orderNumber.replace(/\D/g, '')}`,
+    '***',
     currentPixKeyType
   );
 
@@ -294,11 +294,11 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
       return;
     }
     QRCode.toDataURL(currentPixPayload, {
-      width: 240,
-      margin: 2,
+      width: 360,
+      margin: 4,
       errorCorrectionLevel: 'M',
       color: {
-        dark: '#0f172a',
+        dark: '#000000',
         light: '#ffffff',
       },
     })
@@ -365,6 +365,15 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
 
   // Verifica se o veículo já foi liberado ou WhatsApp já enviado
   const isAlreadyReleased = !!order.deliveryWhatsappSentAt || !!order.releasedAt || status === 'finalizado';
+
+  // Conferência obrigatória do checklist rápido de saída (4 itens)
+  const exitChecklistItemsDone = [
+    exitInspection.testDriveDone,
+    exitInspection.noLeaksOrTools,
+    exitInspection.cabinClean,
+    exitInspection.fluidsChecked,
+  ].filter(Boolean).length;
+  const isExitChecklistComplete = exitChecklistItemsDone === 4;
 
   // --- Handlers de Modificação Operacional ---
 
@@ -682,6 +691,11 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
       return;
     }
 
+    if (!isAlreadyReleased && !isExitChecklistComplete) {
+      alert(`Confira todos os 4 itens do Checklist Rápido de Saída do Pátio antes de liberar o veículo (Falta ${4 - exitChecklistItemsDone}).`);
+      return;
+    }
+
     // Inicializa escolhas baseadas no estado da OS
     const initialPaid = order.isPaid || false;
     const initialMethod = order.paymentMethod || 'pix';
@@ -804,6 +818,10 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
 
   // Ação 2.1: Confirmar Liberação / Carro Entregue com Envio no WhatsApp
   const handleConfirmReleaseWithWhatsApp = () => {
+    if (!isAlreadyReleased && !isExitChecklistComplete) {
+      alert(`Confira todos os 4 itens do Checklist Rápido de Saída do Pátio antes de liberar o veículo (Falta ${4 - exitChecklistItemsDone}).`);
+      return;
+    }
     const now = new Date();
     const timeStr = `Hoje às ${now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
     const nowIso = now.toISOString();
@@ -843,6 +861,10 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
 
   // Ação 2.2: Apenas Liberar no Pátio (Sem WhatsApp)
   const handleConfirmReleaseOnly = () => {
+    if (!isAlreadyReleased && !isExitChecklistComplete) {
+      alert(`Confira todos os 4 itens do Checklist Rápido de Saída do Pátio antes de liberar o veículo (Falta ${4 - exitChecklistItemsDone}).`);
+      return;
+    }
     const now = new Date();
     const nowIso = now.toISOString();
 
@@ -1501,13 +1523,13 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                     <Car className="w-4 h-4 text-yellow-300" style={{ color: '#fde047' }} />
                     Checklist Rápido de Saída do Pátio
                   </h3>
-                  <span className="text-[11px] font-bold opacity-80 font-mono" style={{ color: '#fde047' }}>
-                    4 itens de conferência
+                  <span className="text-[11px] font-bold opacity-90 font-mono" style={{ color: '#fde047' }}>
+                    {exitChecklistItemsDone}/4 conferidos
                   </span>
                 </div>
 
                 <p className="text-xs text-slate-500 font-medium">
-                  Conferência final de segurança antes de liberar o veículo para o cliente.
+                  Conferência final obrigatória: marque todos os 4 itens antes de liberar o veículo para o cliente.
                 </p>
 
                 <div className="space-y-2">
@@ -1535,12 +1557,20 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                   ].map((item) => (
                     <div
                       key={item.key}
-                      onClick={() =>
-                        setExitInspection({
+                      onClick={() => {
+                        const nextInspection: ExitInspection = {
                           ...exitInspection,
                           [item.key]: !item.checked,
-                        })
-                      }
+                        };
+                        setExitInspection(nextInspection);
+                        const updatedOrder: ServiceOrder = {
+                          ...order,
+                          exitInspection: nextInspection,
+                          updatedAt: new Date().toISOString(),
+                        };
+                        setOrder(updatedOrder);
+                        onSaveOrder(updatedOrder);
+                      }}
                       className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center gap-3 ${
                         item.checked
                           ? 'bg-emerald-50 border-2 border-emerald-500 text-emerald-950 font-bold shadow-sm'
@@ -2004,25 +2034,37 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
               )
             )}
 
-            {/* FASE: PRONTO PARA ENTREGA - Botão explícito de Liberação / Carro Entregue */}
+            {/* FASE: PRONTO PARA ENTREGA - Botão explícito de Liberação / Carro Entregue (bloqueado até 4/4 no checklist de saída) */}
             {isReady && (
-              <button
-                type="button"
-                onClick={handleOpenReleaseConfirmation}
-                className="w-full sm:w-auto px-6 py-2.5 sm:py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-emerald-500/25 transition-all flex items-center justify-center gap-2 transform active:scale-95"
-              >
-                {isAlreadyReleased ? (
-                  <>
-                    <MessageCircle className="w-5 h-5 text-slate-950 shrink-0" />
-                    📲 Reenviar Comprovante de Entrega
-                  </>
-                ) : (
-                  <>
-                    <Car className="w-5 h-5 text-slate-950 shrink-0" />
-                    🚗 Confirmar Liberação / Carro Entregue
-                  </>
-                )}
-              </button>
+              !isAlreadyReleased && !isExitChecklistComplete ? (
+                <button
+                  type="button"
+                  disabled
+                  className="w-full sm:w-auto px-5 py-2.5 sm:py-3 rounded-xl bg-slate-800/90 text-slate-400 border border-slate-700 font-bold text-xs sm:text-sm cursor-not-allowed flex items-center justify-center gap-2 shadow-none select-none"
+                  title="Marque todos os 4 itens do Checklist Rápido de Saída do Pátio antes de liberar o veículo"
+                >
+                  <Lock className="w-4 h-4 text-slate-500 shrink-0" />
+                  Conferir Checklist de Saída (Falta {4 - exitChecklistItemsDone})
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleOpenReleaseConfirmation}
+                  className="w-full sm:w-auto px-6 py-2.5 sm:py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-emerald-500/25 transition-all flex items-center justify-center gap-2 transform active:scale-95"
+                >
+                  {isAlreadyReleased ? (
+                    <>
+                      <MessageCircle className="w-5 h-5 text-slate-950 shrink-0" />
+                      📲 Reenviar Comprovante de Entrega
+                    </>
+                  ) : (
+                    <>
+                      <Car className="w-5 h-5 text-slate-950 shrink-0" />
+                      🚗 Confirmar Liberação / Carro Entregue
+                    </>
+                  )}
+                </button>
+              )
             )}
 
             {isWaitingApproval && (
@@ -2264,10 +2306,10 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                             <img
                               src={pixQrDataUrl}
                               alt={`QR Code Pix de R$ ${order.netTotal.toFixed(2)}`}
-                              className="w-32 h-32 bg-white p-1.5 rounded-xl shadow-md border border-slate-200 object-contain"
+                              className="w-44 h-44 sm:w-48 sm:h-48 bg-white p-2 rounded-xl shadow-md border border-slate-300 object-contain"
                             />
                           ) : (
-                            <div className="w-32 h-32 bg-slate-100 rounded-xl border border-slate-200 flex items-center justify-center text-slate-400">
+                            <div className="w-44 h-44 sm:w-48 sm:h-48 bg-slate-100 rounded-xl border border-slate-200 flex items-center justify-center text-slate-400">
                               <QrCode className="w-10 h-10 animate-pulse" />
                             </div>
                           )}
