@@ -15,6 +15,7 @@ export interface AuthStatusResponse {
   cloudConfigured: boolean;
   authRequired: boolean;
   needsSetup: boolean;
+  authenticated?: boolean;
 }
 
 export interface BootstrapPayload {
@@ -30,8 +31,9 @@ export interface BootstrapPayload {
   maintenanceRecords: MaintenanceRecord[];
 }
 
-// Token mantido estritamente em memória (nunca em localStorage/sessionStorage)
+// Token mantido em memória + sessão por cookie HttpOnly no servidor (nunca em localStorage)
 let inMemoryToken: string | null = null;
+let cookieAuthenticated = false;
 let cloudActive = false;
 
 async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
@@ -45,6 +47,7 @@ async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
 
   const res = await fetch(url, {
     ...options,
+    credentials: 'same-origin',
     headers,
   });
 
@@ -68,6 +71,7 @@ async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
     }
     if (res.status === 401) {
       inMemoryToken = null;
+      cookieAuthenticated = false;
     }
     throw new Error(errMsg);
   }
@@ -90,16 +94,18 @@ export const CloudSyncService = {
   },
 
   hasToken(): boolean {
-    return Boolean(inMemoryToken);
+    return Boolean(inMemoryToken || cookieAuthenticated);
   },
 
   clearToken(): void {
     inMemoryToken = null;
+    cookieAuthenticated = false;
   },
 
   async getAuthStatus(): Promise<AuthStatusResponse> {
     const status = await apiFetch<AuthStatusResponse>('/api/auth/status');
     cloudActive = status.cloudConfigured;
+    cookieAuthenticated = Boolean(status.authenticated);
     return status;
   },
 
@@ -109,6 +115,7 @@ export const CloudSyncService = {
       body: JSON.stringify({ password }),
     });
     inMemoryToken = res.token;
+    cookieAuthenticated = true;
   },
 
   async login(password: string): Promise<void> {
@@ -117,6 +124,17 @@ export const CloudSyncService = {
       body: JSON.stringify({ password }),
     });
     inMemoryToken = res.token;
+    cookieAuthenticated = true;
+  },
+
+  async logout(): Promise<void> {
+    inMemoryToken = null;
+    cookieAuthenticated = false;
+    try {
+      await apiFetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // ignora erro de logout
+    }
   },
 
   async bootstrap(): Promise<BootstrapPayload> {
@@ -191,11 +209,13 @@ export const CloudSyncService = {
     await apiFetch(`/api/data/purchases/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
-  async saveOrder(order: ServiceOrder): Promise<void> {
+  async saveOrder(order: ServiceOrder, client?: Client, vehicle?: Vehicle): Promise<void> {
     if (!cloudActive || !inMemoryToken) return;
     await apiFetch('/api/data/orders', {
       method: 'POST',
-      body: JSON.stringify(order),
+      body: JSON.stringify(
+        client || vehicle ? { order, client, vehicle } : order
+      ),
     });
   },
 

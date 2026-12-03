@@ -105,10 +105,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const totalOSFinalizadas = orders.filter((o) => o.status === 'finalizado' || o.isPaid).length;
   const ticketMedio = totalOSFinalizadas > 0 ? totalFaturamento / totalOSFinalizadas : 0;
 
-  // Carros no Pátio (Em andamento, aguardando aprovação, prontos)
-  const activeOrders = orders.filter(
-    (o) => o.status !== 'finalizado' && o.status !== 'cancelado'
-  );
+  // Carros no Pátio (Em execução primeiro, ordenados da atualização mais recente para a mais antiga)
+  const statusPriority: Record<string, number> = {
+    em_andamento: 0,
+    pronto: 1,
+    aprovado: 2,
+    aguardando_aprovacao: 3,
+    orcamento: 4,
+  };
+  const activeOrders = orders
+    .filter((o) => o.status !== 'finalizado' && o.status !== 'cancelado')
+    .sort((a, b) => {
+      const pa = statusPriority[a.status] ?? 5;
+      const pb = statusPriority[b.status] ?? 5;
+      if (pa !== pb) return pa - pb;
+      return new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime();
+    });
 
   // Peças com estoque baixo
   const lowStockParts = parts.filter((p) => p.currentStock <= p.minStock);
@@ -520,7 +532,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </button>
               </div>
             ) : (
-              activeOrders.slice(0, 5).map((order) => {
+              activeOrders.map((order) => {
                 const vehicle = getVehicle(order.vehicleId);
                 const client = getClient(order.clientId);
 

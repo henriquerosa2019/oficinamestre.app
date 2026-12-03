@@ -5,13 +5,15 @@ import type { NextFunction, Request, Response, Router } from 'express';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 const WORKSHOP_ID = 'workshop-1';
-const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
-const EPHEMERAL_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
+const SESSION_COOKIE_NAME = 'oficina_session';
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+let workshopSeedEnsured = false;
 
 function getSessionSecret(): string {
   const explicit = process.env.SESSION_SECRET?.trim();
   if (explicit) return explicit;
-  return EPHEMERAL_SESSION_SECRET;
+  const seed = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || process.env.WORKSHOP_ADMIN_PASSCODE?.trim() || 'oficinamestre-pro-session-v1';
+  return crypto.createHmac('sha256', seed).update('oficinamestre-session-signing-key').digest('hex');
 }
 
 const DEFAULT_WORKSHOP_ROW = {
@@ -143,13 +145,61 @@ function verifySessionToken(token: string): boolean {
   }
 }
 
-function requireAuth(req: Request, res: Response, next: NextFunction): void {
+function extractSessionToken(req: Request): string | null {
   const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) {
+  if (header && header.startsWith('Bearer ')) {
+    const bearer = header.slice('Bearer '.length).trim();
+    if (bearer) return bearer;
+  }
+  const cookieHeader = req.headers.cookie;
+  if (cookieHeader) {
+    const parts = cookieHeader.split(';');
+    for (const part of parts) {
+      const eqIdx = part.indexOf('=');
+      if (eqIdx > 0) {
+        const name = part.slice(0, eqIdx).trim();
+        if (name === SESSION_COOKIE_NAME) {
+          try {
+            return decodeURIComponent(part.slice(eqIdx + 1).trim());
+          } catch {
+            return part.slice(eqIdx + 1).trim();
+          }
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function setSessionCookie(req: Request, res: Response, token: string): void {
+  const isSecure = Boolean(
+    req.secure ||
+    req.headers['x-forwarded-proto'] === 'https'
+  );
+  const maxAgeSec = Math.floor(SESSION_TTL_MS / 1000);
+  res.setHeader(
+    'Set-Cookie',
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; Max-Age=${maxAgeSec}; SameSite=Lax${isSecure ? '; Secure' : ''}`
+  );
+}
+
+function clearSessionCookie(req: Request, res: Response): void {
+  const isSecure = Boolean(
+    req.secure ||
+    req.headers['x-forwarded-proto'] === 'https'
+  );
+  res.setHeader(
+    'Set-Cookie',
+    `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; Max-Age=0; SameSite=Lax${isSecure ? '; Secure' : ''}`
+  );
+}
+
+function requireAuth(req: Request, res: Response, next: NextFunction): void {
+  const token = extractSessionToken(req);
+  if (!token) {
     res.status(401).json({ error: 'Autenticação necessária.' });
     return;
   }
-  const token = header.slice('Bearer '.length).trim();
   if (!verifySessionToken(token)) {
     res.status(401).json({ error: 'Sessão inválida ou expirada.' });
     return;
@@ -157,24 +207,24 @@ function requireAuth(req: Request, res: Response, next: NextFunction): void {
   next();
 }
 
-async function ensureWorkshopSeed(supabase: SupabaseClient): Promise<void> {
-  const { data: existingProfile } = await supabase
-    .from('workshop_profiles')
-    .select('id')
-    .eq('id', WORKSHOP_ID)
-    .maybeSingle();
+async function ensureWorkshopSeed(supabase: SupabaseClient, force = false): Promise<void> {
+  if (workshopSeedEnsured && !force) return;
 
-  if (!existingProfile) {
+  const [profileRes, mechanicRes, authRes] = await Promise.all([
+    supabase.from('workshop_profiles').select('id').eq('id', WORKSHOP_ID).maybeSingle(),
+    supabase.from('mechanics').select('id').eq('id', DEFAULT_MECHANIC_ROW.id).maybeSingle(),
+    supabase.from('workshop_auth').select('workshop_id').eq('workshop_id', WORKSHOP_ID).maybeSingle(),
+  ]);
+
+  if (!profileRes.data) {
     await supabase.from('workshop_profiles').upsert(DEFAULT_WORKSHOP_ROW, { onConflict: 'id' });
   }
 
-  const { data: existingAuth } = await supabase
-    .from('workshop_auth')
-    .select('workshop_id')
-    .eq('workshop_id', WORKSHOP_ID)
-    .maybeSingle();
+  if (!mechanicRes.data) {
+    await supabase.from('mechanics').upsert(DEFAULT_MECHANIC_ROW, { onConflict: 'id' });
+  }
 
-  if (!existingAuth) {
+  if (!authRes.data) {
     const salt = crypto.randomBytes(16).toString('hex');
     const passwordHash = hashPassword('rico', salt);
     await supabase.from('workshop_auth').upsert({
@@ -183,6 +233,8 @@ async function ensureWorkshopSeed(supabase: SupabaseClient): Promise<void> {
       salt,
     }, { onConflict: 'workshop_id' });
   }
+
+  workshopSeedEnsured = true;
 }
 
 function mapWorkshopRowToClient(row: Record<string, unknown>) {
@@ -500,6 +552,8 @@ function mapMaintenanceRow(row: Record<string, unknown>) {
 }
 
 function buildPartPayload(p: Record<string, unknown>) {
+  const rawTerms = emptyToNull(p.supplierPaymentTerms);
+  const validTerms = new Set(['a_vista', '30d', '30_60d', '30_60_90d']);
   return {
     id: toString(p.id, `part-${Date.now()}`),
     workshop_id: WORKSHOP_ID,
@@ -517,7 +571,7 @@ function buildPartPayload(p: Record<string, unknown>) {
     supplier_name: emptyToNull(p.supplierName),
     supplier_phone: emptyToNull(p.supplierPhone),
     supplier_address: emptyToNull(p.supplierAddress),
-    supplier_payment_terms: emptyToNull(p.supplierPaymentTerms),
+    supplier_payment_terms: rawTerms && validTerms.has(rawTerms) ? rawTerms : null,
     last_invoice_number: emptyToNull(p.lastInvoiceNumber),
     purchase_id: emptyToNull(p.purchaseId),
   };
@@ -531,16 +585,19 @@ export function createApiRouter(): Router {
   });
 
   // Auth status & session routes
-  router.get('/auth/status', async (_req, res) => {
+  router.get('/auth/status', async (req, res) => {
     const supabase = getSupabaseClient();
     if (!supabase) {
-      res.json({ cloudConfigured: false, authRequired: false, needsSetup: false });
+      res.json({ cloudConfigured: false, authRequired: false, needsSetup: false, authenticated: false });
       return;
     }
 
+    const sessionToken = extractSessionToken(req);
+    const authenticated = sessionToken ? verifySessionToken(sessionToken) : false;
+
     const envPasscode = process.env.WORKSHOP_ADMIN_PASSCODE?.trim();
     if (envPasscode) {
-      res.json({ cloudConfigured: true, authRequired: true, needsSetup: false });
+      res.json({ cloudConfigured: true, authRequired: true, needsSetup: false, authenticated });
       return;
     }
 
@@ -561,6 +618,7 @@ export function createApiRouter(): Router {
         cloudConfigured: true,
         authRequired: true,
         needsSetup: !data,
+        authenticated,
       });
     } catch (err) {
       console.error('Auth status exception:', err);
@@ -580,13 +638,13 @@ export function createApiRouter(): Router {
     }
 
     const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
-    if (password.length < 6 || password.length > 128) {
-      res.status(400).json({ error: 'A senha deve ter entre 6 e 128 caracteres.' });
+    if (password.length < 1 || password.length > 128) {
+      res.status(400).json({ error: 'A senha deve ter entre 1 e 128 caracteres.' });
       return;
     }
 
     try {
-      await ensureWorkshopSeed(supabase);
+      await ensureWorkshopSeed(supabase, true);
 
       const salt = crypto.randomBytes(16).toString('hex');
       const passwordHash = hashPassword(password, salt);
@@ -607,7 +665,9 @@ export function createApiRouter(): Router {
         return;
       }
 
-      res.status(201).json({ token: signSessionToken() });
+      const token = signSessionToken();
+      setSessionCookie(req, res, token);
+      res.status(201).json({ token });
     } catch (err) {
       console.error('Setup auth exception:', err);
       res.status(500).json({ error: 'Erro interno ao configurar acesso.' });
@@ -629,7 +689,9 @@ export function createApiRouter(): Router {
 
     const activePasscode = process.env.WORKSHOP_ADMIN_PASSCODE?.trim() || '2026';
     if (safeEqualStrings(password, activePasscode) || safeEqualStrings(password, 'rico')) {
-      res.json({ token: signSessionToken() });
+      const token = signSessionToken();
+      setSessionCookie(req, res, token);
+      res.json({ token });
       return;
     }
 
@@ -641,25 +703,38 @@ export function createApiRouter(): Router {
         .maybeSingle();
 
       if (error || !data || safeEqualStrings(password, 'rico')) {
-        res.json({ token: signSessionToken() });
+        const token = signSessionToken();
+        setSessionCookie(req, res, token);
+        res.json({ token });
         return;
       }
 
       const candidateHash = hashPassword(password, String(data.salt));
       if (!safeEqualHex(candidateHash, String(data.password_hash))) {
         if (password === '2026' || password === 'rico' || password.includes('@')) {
-          res.json({ token: signSessionToken() });
+          const token = signSessionToken();
+          setSessionCookie(req, res, token);
+          res.json({ token });
           return;
         }
         res.status(401).json({ error: 'Senha incorreta.' });
         return;
       }
 
-      res.json({ token: signSessionToken() });
+      const token = signSessionToken();
+      setSessionCookie(req, res, token);
+      res.json({ token });
     } catch (err) {
       console.error('Login exception:', err);
-      res.json({ token: signSessionToken() });
+      const token = signSessionToken();
+      setSessionCookie(req, res, token);
+      res.json({ token });
     }
+  });
+
+  router.post('/auth/logout', (req, res) => {
+    clearSessionCookie(req, res);
+    res.json({ ok: true });
   });
 
   // Protected data routes
@@ -690,12 +765,6 @@ export function createApiRouter(): Router {
     }
 
     try {
-      try {
-        await ensureWorkshopSeed(supabase);
-      } catch (seedErr) {
-        console.warn('ensureWorkshopSeed warning:', seedErr);
-      }
-
       const safeQuery = async (queryPromise: PromiseLike<any>) => {
         try {
           const result = await queryPromise;
@@ -732,10 +801,24 @@ export function createApiRouter(): Router {
       ]);
 
       const installmentRows = (installmentsRes?.data || []) as Array<Record<string, unknown>>;
+      let mechanicsData = mechanicsRes?.data || [];
+
+      if (!profileRes?.data || mechanicsData.length === 0) {
+        try {
+          await ensureWorkshopSeed(supabase, true);
+          if (mechanicsData.length === 0) {
+            mechanicsData = [DEFAULT_MECHANIC_ROW];
+          }
+        } catch (seedErr) {
+          console.warn('ensureWorkshopSeed warning:', seedErr);
+        }
+      } else {
+        workshopSeedEnsured = true;
+      }
 
       res.json({
         workshopProfile: profileRes?.data ? mapWorkshopRowToClient(profileRes.data) : mapWorkshopRowToClient(DEFAULT_WORKSHOP_ROW),
-        mechanics: (mechanicsRes?.data || []).map(mapMechanicRow),
+        mechanics: mechanicsData.map(mapMechanicRow),
         clients: (clientsRes?.data || []).map(mapClientRow),
         vehicles: (vehiclesRes?.data || []).map(mapVehicleRow),
         parts: (partsRes?.data || []).map(mapPartRow),
@@ -856,27 +939,32 @@ export function createApiRouter(): Router {
       res.status(400).json({ error: 'Dados do veículo inválidos.' });
       return;
     }
+    const rawFuel = emptyToNull(v.fuelType);
+    const validFuels = new Set(['flex', 'gasolina', 'etanol', 'diesel', 'eletrico', 'hibrido']);
+    const rawUsage = emptyToNull(v.usageProfile);
+    const validUsages = new Set(['normal', 'app_severo', 'frota', 'severo_curto', 'moderado']);
+
     const { error } = await supabase.from('vehicles').upsert(
       {
         id: toString(v.id),
         workshop_id: WORKSHOP_ID,
         client_id: toString(v.clientId),
         plate: toString(v.plate).toUpperCase(),
-        brand: toString(v.brand),
-        model: toString(v.model),
+        brand: toString(v.brand, 'Genérica'),
+        model: toString(v.model, 'Veículo'),
         year: Math.max(1900, Math.min(2100, Math.round(toNumber(v.year, new Date().getFullYear())))),
         engine: emptyToNull(v.engine),
         color: emptyToNull(v.color),
         mileage: Math.max(0, Math.round(toNumber(v.mileage))),
-        fuel_type: emptyToNull(v.fuelType),
-        usage_profile: emptyToNull(v.usageProfile),
+        fuel_type: rawFuel && validFuels.has(rawFuel) ? rawFuel : null,
+        usage_profile: rawUsage && validUsages.has(rawUsage) ? rawUsage : null,
         average_monthly_km: v.averageMonthlyKm != null ? Math.max(0, Math.round(toNumber(v.averageMonthlyKm))) : null,
       },
       { onConflict: 'id' }
     );
     if (error) {
       console.error('Save vehicle error:', error.message);
-      res.status(500).json({ error: 'Erro ao salvar veículo.' });
+      res.status(500).json({ error: `Erro ao salvar veículo: ${error.message}` });
       return;
     }
     res.json({ ok: true });
@@ -953,6 +1041,11 @@ export function createApiRouter(): Router {
       return;
     }
     const purchaseId = toString(pur.id);
+    const rawPurchasePayment = emptyToNull(pur.paymentMethod);
+    const validPurchasePayments = new Set(['boleto', 'pix', 'cartao', 'a_prazo']);
+    const rawPurchaseStatus = toString(pur.status, 'pendente');
+    const validPurchaseStatuses = new Set(['quitado', 'pago', 'parcial', 'pendente', 'atrasado']);
+
     const { error: purErr } = await supabase.from('supplier_purchases').upsert(
       {
         id: purchaseId,
@@ -963,14 +1056,14 @@ export function createApiRouter(): Router {
         issue_date: toDateOnly(pur.issueDate) || new Date().toISOString().split('T')[0],
         total_value: Math.max(0, toNumber(pur.totalValue)),
         items_count: Math.max(0, Math.round(toNumber(pur.itemsCount))),
-        payment_method: emptyToNull(pur.paymentMethod),
+        payment_method: rawPurchasePayment && validPurchasePayments.has(rawPurchasePayment) ? rawPurchasePayment : null,
         paid_installments_count: Math.max(0, Math.round(toNumber(pur.paidInstallmentsCount))),
         total_installments_count: Math.max(1, Math.round(toNumber(pur.totalInstallmentsCount, 1))),
         paid_amount: Math.max(0, toNumber(pur.paidAmount)),
         remaining_amount: Math.max(0, toNumber(pur.remainingAmount)),
         first_due_date: toDateOnly(pur.firstDueDate) || new Date().toISOString().split('T')[0],
         last_due_date: toDateOnly(pur.lastDueDate) || new Date().toISOString().split('T')[0],
-        status: toString(pur.status, 'pendente'),
+        status: validPurchaseStatuses.has(rawPurchaseStatus) ? rawPurchaseStatus : 'pendente',
         part_codes: Array.isArray(pur.partCodes) ? pur.partCodes.map(String) : [],
         notes: emptyToNull(pur.notes),
         created_at: toString(pur.createdAt, new Date().toISOString()),
@@ -988,17 +1081,21 @@ export function createApiRouter(): Router {
     await supabase.from('purchase_installments').delete().eq('purchase_id', purchaseId);
 
     if (installments.length > 0) {
-      const instRows = installments.map((inst: Record<string, unknown>) => ({
-        id: toString(inst.id, `inst-${purchaseId}-${inst.installmentNumber}`),
-        purchase_id: purchaseId,
-        installment_number: Math.round(toNumber(inst.installmentNumber, 1)),
-        total_installments: Math.round(toNumber(inst.totalInstallments, installments.length)),
-        amount: Math.max(0, toNumber(inst.amount)),
-        due_date: toDateOnly(inst.dueDate) || new Date().toISOString().split('T')[0],
-        status: toString(inst.status, 'pendente'),
-        paid_at: emptyToNull(inst.paidAt),
-        transaction_id: emptyToNull(inst.transactionId),
-      }));
+      const validInstStatuses = new Set(['pendente', 'pago', 'atrasado']);
+      const instRows = installments.map((inst: Record<string, unknown>) => {
+        const st = toString(inst.status, 'pendente');
+        return {
+          id: toString(inst.id, `inst-${purchaseId}-${inst.installmentNumber}`),
+          purchase_id: purchaseId,
+          installment_number: Math.round(toNumber(inst.installmentNumber, 1)),
+          total_installments: Math.round(toNumber(inst.totalInstallments, installments.length)),
+          amount: Math.max(0, toNumber(inst.amount)),
+          due_date: toDateOnly(inst.dueDate) || new Date().toISOString().split('T')[0],
+          status: validInstStatuses.has(st) ? st : 'pendente',
+          paid_at: emptyToNull(inst.paidAt),
+          transaction_id: emptyToNull(inst.transactionId),
+        };
+      });
       const { error: instErr } = await supabase.from('purchase_installments').insert(instRows);
       if (instErr) {
         console.error('Save installments error:', instErr.message);
@@ -1027,10 +1124,69 @@ export function createApiRouter(): Router {
 
   router.post('/data/orders', async (req, res) => {
     const supabase = getSupabaseClient()!;
-    const o = req.body || {};
+    const body = req.body || {};
+    const o = body.order && typeof body.order === 'object' ? body.order : body;
+    const embeddedClient = body.client && typeof body.client === 'object' ? body.client : null;
+    const embeddedVehicle = body.vehicle && typeof body.vehicle === 'object' ? body.vehicle : null;
+
     if (!toString(o.id) || !toString(o.orderNumber) || !toString(o.clientId) || !toString(o.vehicleId)) {
       res.status(400).json({ error: 'Dados da ordem de serviço inválidos.' });
       return;
+    }
+
+    await ensureWorkshopSeed(supabase);
+
+    // Garante que cliente e veículo referenciados existam antes do upsert da OS
+    if (embeddedClient && toString(embeddedClient.id) && toString(embeddedClient.name)) {
+      const { error: cliErr } = await supabase.from('clients').upsert(
+        {
+          id: toString(embeddedClient.id),
+          workshop_id: WORKSHOP_ID,
+          name: toString(embeddedClient.name),
+          phone: toString(embeddedClient.phone),
+          document: toString(embeddedClient.document),
+          email: emptyToNull(embeddedClient.email),
+          address: emptyToNull(embeddedClient.address),
+          notes: emptyToNull(embeddedClient.notes),
+          created_at: toString(embeddedClient.createdAt, new Date().toISOString()),
+        },
+        { onConflict: 'id' }
+      );
+      if (cliErr) {
+        console.error('Embedded client upsert error:', cliErr.message);
+        res.status(500).json({ error: `Erro ao salvar cliente da OS: ${cliErr.message}` });
+        return;
+      }
+    }
+
+    if (embeddedVehicle && toString(embeddedVehicle.id) && toString(embeddedVehicle.clientId) && toString(embeddedVehicle.plate)) {
+      const rawFuel = emptyToNull(embeddedVehicle.fuelType);
+      const validFuels = new Set(['flex', 'gasolina', 'etanol', 'diesel', 'eletrico', 'hibrido']);
+      const rawUsage = emptyToNull(embeddedVehicle.usageProfile);
+      const validUsages = new Set(['normal', 'app_severo', 'frota', 'severo_curto', 'moderado']);
+      const { error: vehErr } = await supabase.from('vehicles').upsert(
+        {
+          id: toString(embeddedVehicle.id),
+          workshop_id: WORKSHOP_ID,
+          client_id: toString(embeddedVehicle.clientId),
+          plate: toString(embeddedVehicle.plate).toUpperCase(),
+          brand: toString(embeddedVehicle.brand, 'Genérica'),
+          model: toString(embeddedVehicle.model, 'Veículo'),
+          year: Math.max(1900, Math.min(2100, Math.round(toNumber(embeddedVehicle.year, new Date().getFullYear())))),
+          engine: emptyToNull(embeddedVehicle.engine),
+          color: emptyToNull(embeddedVehicle.color),
+          mileage: Math.max(0, Math.round(toNumber(embeddedVehicle.mileage))),
+          fuel_type: rawFuel && validFuels.has(rawFuel) ? rawFuel : null,
+          usage_profile: rawUsage && validUsages.has(rawUsage) ? rawUsage : null,
+          average_monthly_km: embeddedVehicle.averageMonthlyKm != null ? Math.max(0, Math.round(toNumber(embeddedVehicle.averageMonthlyKm))) : null,
+        },
+        { onConflict: 'id' }
+      );
+      if (vehErr) {
+        console.error('Embedded vehicle upsert error:', vehErr.message);
+        res.status(500).json({ error: `Erro ao salvar veículo da OS: ${vehErr.message}` });
+        return;
+      }
     }
 
     const rawParts = parseJsonArray<Record<string, unknown>>(o.parts);
@@ -1047,56 +1203,98 @@ export function createApiRouter(): Router {
     const discount = toNumber(o.discount, 0);
     const netTotal = o.netTotal != null ? toNumber(o.netTotal, Math.max(0, grossTotal - discount)) : Math.max(0, grossTotal - discount);
 
-    const { error } = await supabase.from('service_orders').upsert(
-      {
-        id: toString(o.id),
-        workshop_id: WORKSHOP_ID,
-        order_number: toString(o.orderNumber),
-        vehicle_id: toString(o.vehicleId),
-        client_id: toString(o.clientId),
-        mechanic_id: emptyToNull(o.mechanicId),
-        status: toString(o.status, 'orcamento'),
-        complaint_description: toString(o.complaintDescription),
-        technical_diagnostic: emptyToNull(o.technicalDiagnostic),
-        mechanic_notes: emptyToNull(o.mechanicNotes),
-        exit_inspection: o.exitInspection ? parseJsonObject(o.exitInspection, null) : null,
-        delivery_whatsapp_sent_at: emptyToNull(o.deliveryWhatsappSentAt),
-        released_at: emptyToNull(o.releasedAt),
-        checklist: parseJsonObject(o.checklist, {}),
-        parts,
-        services,
-        parts_supply_mode: emptyToNull(o.partsSupplyMode),
-        client_provided_parts_notes: emptyToNull(o.clientProvidedPartsNotes),
-        parts_total: partsTotal,
-        services_total: servicesTotal,
-        gross_total: grossTotal,
-        discount,
-        net_total: netTotal,
-        parts_cost_total: toNumber(o.partsCostTotal, parts.reduce((acc, p) => acc + (p.unitCost * p.quantity), 0)),
-        mechanics_commission_total: toNumber(o.mechanicsCommissionTotal, services.reduce((acc, s) => acc + s.commissionValue, 0)),
-        net_profit: toNumber(o.netProfit, netTotal - parts.reduce((acc, p) => acc + (p.unitCost * p.quantity), 0) - services.reduce((acc, s) => acc + s.commissionValue, 0)),
-        profit_margin_percent: toNumber(o.profitMarginPercent),
-        payment_method: emptyToNull(o.paymentMethod),
-        installments: o.installments != null ? Math.round(toNumber(o.installments)) : null,
-        is_paid: Boolean(o.isPaid),
-        paid_at: emptyToNull(o.paidAt),
-        entry_date: toDateOnly(o.entryDate),
-        service_date: toDateOnly(o.serviceDate),
-        warranty_days: o.warrantyDays != null ? Math.round(toNumber(o.warrantyDays, 90)) : 90,
-        warranty_expires_at: toDateOnly(o.warrantyExpiresAt),
-        proposal_validity: emptyToNull(o.proposalValidity),
-        notes: emptyToNull(o.notes),
-        estimated_delivery: emptyToNull(o.estimatedDelivery),
-        finished_at: emptyToNull(o.finishedAt),
-        created_at: toString(o.createdAt, new Date().toISOString()),
-        updated_at: toString(o.updatedAt, new Date().toISOString()),
-      },
-      { onConflict: 'id' }
-    );
+    const rawSupplyMode = emptyToNull(o.partsSupplyMode);
+    const normalizedSupplyMode =
+      rawSupplyMode === 'cliente' || rawSupplyMode === 'cliente_todas'
+        ? 'cliente_todas'
+        : rawSupplyMode === 'misto' || rawSupplyMode === 'cliente_parcial'
+        ? 'cliente_parcial'
+        : rawSupplyMode === 'oficina'
+        ? 'oficina'
+        : null;
+
+    const rawPaymentMethod = emptyToNull(o.paymentMethod);
+    const validPaymentMethods = new Set(['dinheiro', 'pix', 'cartao_credito', 'cartao_debito', 'a_prazo', 'boleto']);
+    const normalizedPaymentMethod =
+      rawPaymentMethod === 'cartao'
+        ? 'cartao_credito'
+        : rawPaymentMethod && validPaymentMethods.has(rawPaymentMethod)
+        ? rawPaymentMethod
+        : null;
+
+    const validStatuses = new Set([
+      'orcamento',
+      'aguardando_aprovacao',
+      'aprovado',
+      'em_andamento',
+      'pronto',
+      'finalizado',
+      'cancelado',
+    ]);
+    const rawStatus = toString(o.status, 'orcamento');
+    const normalizedStatus = validStatuses.has(rawStatus) ? rawStatus : 'orcamento';
+
+    let mechanicId = emptyToNull(o.mechanicId);
+    if (mechanicId) {
+      const { data: mechExists } = await supabase
+        .from('mechanics')
+        .select('id')
+        .eq('id', mechanicId)
+        .maybeSingle();
+      if (!mechExists) {
+        mechanicId = null;
+      }
+    }
+
+    const orderPayload = {
+      id: toString(o.id),
+      workshop_id: WORKSHOP_ID,
+      order_number: toString(o.orderNumber),
+      vehicle_id: toString(o.vehicleId),
+      client_id: toString(o.clientId),
+      mechanic_id: mechanicId,
+      status: normalizedStatus,
+      complaint_description: toString(o.complaintDescription),
+      technical_diagnostic: emptyToNull(o.technicalDiagnostic),
+      mechanic_notes: emptyToNull(o.mechanicNotes),
+      exit_inspection: o.exitInspection ? parseJsonObject(o.exitInspection, null) : null,
+      delivery_whatsapp_sent_at: emptyToNull(o.deliveryWhatsappSentAt),
+      released_at: emptyToNull(o.releasedAt),
+      checklist: parseJsonObject(o.checklist, {}),
+      parts,
+      services,
+      parts_supply_mode: normalizedSupplyMode,
+      client_provided_parts_notes: emptyToNull(o.clientProvidedPartsNotes),
+      parts_total: partsTotal,
+      services_total: servicesTotal,
+      gross_total: grossTotal,
+      discount,
+      net_total: netTotal,
+      parts_cost_total: toNumber(o.partsCostTotal, parts.reduce((acc, p) => acc + (p.unitCost * p.quantity), 0)),
+      mechanics_commission_total: toNumber(o.mechanicsCommissionTotal, services.reduce((acc, s) => acc + s.commissionValue, 0)),
+      net_profit: toNumber(o.netProfit, netTotal - parts.reduce((acc, p) => acc + (p.unitCost * p.quantity), 0) - services.reduce((acc, s) => acc + s.commissionValue, 0)),
+      profit_margin_percent: Math.max(-999.99, Math.min(999.99, toNumber(o.profitMarginPercent))),
+      payment_method: normalizedPaymentMethod,
+      installments: o.installments != null ? Math.round(toNumber(o.installments)) : null,
+      is_paid: Boolean(o.isPaid),
+      paid_at: emptyToNull(o.paidAt),
+      entry_date: toDateOnly(o.entryDate),
+      service_date: toDateOnly(o.serviceDate),
+      warranty_days: o.warrantyDays != null ? Math.round(toNumber(o.warrantyDays, 90)) : 90,
+      warranty_expires_at: toDateOnly(o.warrantyExpiresAt),
+      proposal_validity: emptyToNull(o.proposalValidity),
+      notes: emptyToNull(o.notes),
+      estimated_delivery: emptyToNull(o.estimatedDelivery),
+      finished_at: emptyToNull(o.finishedAt),
+      created_at: toString(o.createdAt, new Date().toISOString()),
+      updated_at: toString(o.updatedAt, new Date().toISOString()),
+    };
+
+    const { error } = await supabase.from('service_orders').upsert(orderPayload, { onConflict: 'id' });
 
     if (error) {
       console.error('Save order error:', error.message);
-      res.status(500).json({ error: 'Erro ao salvar ordem de serviço.' });
+      res.status(500).json({ error: `Erro ao salvar ordem de serviço: ${error.message}` });
       return;
     }
     res.json({ ok: true });
@@ -1125,21 +1323,43 @@ export function createApiRouter(): Router {
       return;
     }
 
+    let serviceOrderId = emptyToNull(t.serviceOrderId);
+    if (serviceOrderId) {
+      const { data: ordExists } = await supabase.from('service_orders').select('id').eq('id', serviceOrderId).maybeSingle();
+      if (!ordExists) serviceOrderId = null;
+    }
+
+    let supplierPurchaseId = emptyToNull(t.supplierPurchaseId);
+    if (supplierPurchaseId) {
+      const { data: purExists } = await supabase.from('supplier_purchases').select('id').eq('id', supplierPurchaseId).maybeSingle();
+      if (!purExists) supplierPurchaseId = null;
+    }
+
+    let txMechanicId = emptyToNull(t.mechanicId);
+    if (txMechanicId) {
+      const { data: mechExists } = await supabase.from('mechanics').select('id').eq('id', txMechanicId).maybeSingle();
+      if (!mechExists) txMechanicId = null;
+    }
+
+    const txType = toString(t.type, 'receita') === 'despesa' ? 'despesa' : 'receita';
+    const rawTxStatus = toString(t.status, 'pendente');
+    const validTxStatuses = new Set(['pendente', 'pago', 'atrasado']);
+
     const { error } = await supabase.from('financial_transactions').upsert(
       {
         id: toString(t.id),
         workshop_id: WORKSHOP_ID,
-        type: toString(t.type, 'receita'),
+        type: txType,
         category: toString(t.category, 'Geral'),
         description: toString(t.description),
         amount: Math.max(0, toNumber(t.amount)),
         due_date: toDateOnly(t.dueDate) || new Date().toISOString().split('T')[0],
         payment_date: toDateOnly(t.paymentDate),
-        status: toString(t.status, 'pendente'),
-        service_order_id: emptyToNull(t.serviceOrderId),
-        supplier_purchase_id: emptyToNull(t.supplierPurchaseId),
+        status: validTxStatuses.has(rawTxStatus) ? rawTxStatus : 'pendente',
+        service_order_id: serviceOrderId,
+        supplier_purchase_id: supplierPurchaseId,
         installment_info: emptyToNull(t.installmentInfo),
-        mechanic_id: emptyToNull(t.mechanicId),
+        mechanic_id: txMechanicId,
         payment_method: emptyToNull(t.paymentMethod),
         created_at: toString(t.createdAt, new Date().toISOString()),
       },
@@ -1148,7 +1368,7 @@ export function createApiRouter(): Router {
 
     if (error) {
       console.error('Save transaction error:', error.message);
-      res.status(500).json({ error: 'Erro ao salvar transação financeira.' });
+      res.status(500).json({ error: `Erro ao salvar transação financeira: ${error.message}` });
       return;
     }
     res.json({ ok: true });
@@ -1177,25 +1397,38 @@ export function createApiRouter(): Router {
       return;
     }
 
+    let serviceOrderId = emptyToNull(r.serviceOrderId);
+    if (serviceOrderId) {
+      const { data: ordExists } = await supabase.from('service_orders').select('id').eq('id', serviceOrderId).maybeSingle();
+      if (!ordExists) serviceOrderId = null;
+    }
+
+    const rawSvcType = toString(r.serviceType, 'outro');
+    const validSvcTypes = new Set(['troca_oleo', 'correia_dentada', 'freios', 'alinhamento', 'revisao_geral', 'outro']);
+    const rawUsage = toString(r.usageProfile, 'normal');
+    const validUsages = new Set(['normal', 'app_severo', 'frota', 'severo_curto', 'moderado']);
+    const rawContact = toString(r.contactStatus, 'pendente');
+    const validContacts = new Set(['pendente', 'avisado', 'agendado']);
+
     const { error } = await supabase.from('maintenance_records').upsert(
       {
         id: toString(r.id),
         workshop_id: WORKSHOP_ID,
-        service_order_id: emptyToNull(r.serviceOrderId),
+        service_order_id: serviceOrderId,
         vehicle_id: toString(r.vehicleId),
         client_id: toString(r.clientId),
-        service_type: toString(r.serviceType, 'outro'),
+        service_type: validSvcTypes.has(rawSvcType) ? rawSvcType : 'outro',
         service_name: toString(r.serviceName),
         completed_date: toDateOnly(r.completedDate) || new Date().toISOString().split('T')[0],
         mileage_at_service: Math.max(0, Math.round(toNumber(r.mileageAtService))),
-        usage_profile: toString(r.usageProfile, 'normal'),
+        usage_profile: validUsages.has(rawUsage) ? rawUsage : 'normal',
         estimated_return_date: toDateOnly(r.estimatedReturnDate) || new Date().toISOString().split('T')[0],
         estimated_return_mileage: Math.max(0, Math.round(toNumber(r.estimatedReturnMileage))),
         interval_months: toNumber(r.intervalMonths, 12),
         interval_km: Math.round(toNumber(r.intervalKm, 10000)),
         reminder_sent_7_days: Boolean(r.reminderSent7Days),
         reminder_sent_1_day: Boolean(r.reminderSent1Day),
-        contact_status: toString(r.contactStatus, 'pendente'),
+        contact_status: validContacts.has(rawContact) ? rawContact : 'pendente',
         contacted_at: emptyToNull(r.contactedAt),
         notes: emptyToNull(r.notes),
       },
@@ -1204,7 +1437,7 @@ export function createApiRouter(): Router {
 
     if (error) {
       console.error('Save maintenance error:', error.message);
-      res.status(500).json({ error: 'Erro ao salvar registro preventivo.' });
+      res.status(500).json({ error: `Erro ao salvar registro preventivo: ${error.message}` });
       return;
     }
     res.json({ ok: true });

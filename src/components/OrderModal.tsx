@@ -477,6 +477,23 @@ export const OrderModal: React.FC<OrderModalProps> = ({
       }
     }
 
+    if (!targetClientId && clients[0]?.id) {
+      targetClientId = clients[0].id;
+    }
+
+    if (!targetClientId && onSaveClient) {
+      const fallbackCli: Client = {
+        id: 'cli-' + Date.now(),
+        name: quickClientName.trim() || 'Cliente Balcão',
+        phone: quickClientPhone.trim(),
+        document: '',
+        createdAt: new Date().toISOString(),
+      };
+      onSaveClient(fallbackCli);
+      targetClientId = fallbackCli.id;
+      setClientId(targetClientId);
+    }
+
     if (plateInput.trim()) {
       const cleanP = formatPlate(plateInput);
       const existingVeh = vehicles.find((v) => formatPlate(v.plate) === cleanP);
@@ -497,15 +514,37 @@ export const OrderModal: React.FC<OrderModalProps> = ({
         targetVehicleId = newVeh.id;
         setVehicleId(targetVehicleId);
       }
+    } else if (!targetVehicleId) {
+      const existingClientVeh = vehicles.find((v) => v.clientId === targetClientId) || vehicles[0];
+      if (existingClientVeh) {
+        targetVehicleId = existingClientVeh.id;
+      } else if (onSaveVehicle && targetClientId) {
+        const fallbackVeh: Vehicle = {
+          id: 'veh-' + Date.now(),
+          clientId: targetClientId,
+          plate: 'S/PLACA',
+          brand: 'Genérica',
+          model: quickModel.trim() || 'Veículo Cadastrado na OS',
+          year: new Date().getFullYear(),
+          mileage: Number(mileage) || 50000,
+          fuelType: 'flex',
+        };
+        onSaveVehicle(fallbackVeh);
+        targetVehicleId = fallbackVeh.id;
+        setVehicleId(targetVehicleId);
+      }
     }
 
     return { targetClientId, targetVehicleId };
   };
 
   // Modo de Fornecimento de Peças & Insumos
-  const [partsSupplyMode, setPartsSupplyMode] = useState<PartsSupplyMode>(
-    order?.partsSupplyMode || 'oficina'
-  );
+  const [partsSupplyMode, setPartsSupplyMode] = useState<PartsSupplyMode>(() => {
+    const raw = order?.partsSupplyMode as string | undefined;
+    if (raw === 'cliente' || raw === 'cliente_todas') return 'cliente_todas';
+    if (raw === 'misto' || raw === 'cliente_parcial') return 'cliente_parcial';
+    return 'oficina';
+  });
   const [clientProvidedPartsNotes, setClientProvidedPartsNotes] = useState<string>(
     order?.clientProvidedPartsNotes || ''
   );
@@ -1813,14 +1852,14 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                     <span className="text-xs font-bold text-[#8a9bb5]">Quem fornece as peças?</span>
                     <div className="flex items-center gap-1.5">
                       {[
-                        { id: 'oficina', label: 'Oficina Fornece' },
-                        { id: 'cliente', label: 'Cliente Forneceu' },
-                        { id: 'misto', label: 'Misto' },
+                        { id: 'oficina' as PartsSupplyMode, label: 'Oficina Fornece' },
+                        { id: 'cliente_todas' as PartsSupplyMode, label: 'Cliente Forneceu' },
+                        { id: 'cliente_parcial' as PartsSupplyMode, label: 'Misto' },
                       ].map((m) => (
                         <button
                           key={m.id}
                           type="button"
-                          onClick={() => setPartsSupplyMode(m.id as any)}
+                          onClick={() => setPartsSupplyMode(m.id)}
                           className={`text-xs px-2.5 py-1 rounded-md font-semibold transition-all ${
                             partsSupplyMode === m.id
                               ? 'bg-[#ffab00] text-slate-950 font-bold shadow-sm'

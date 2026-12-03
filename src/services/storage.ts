@@ -23,6 +23,9 @@ const STORAGE_KEYS = {
   PURCHASES: 'og_purchases_v1',
   WORKSHOP_PROFILE: 'og_workshop_profile_v1',
   CLEAN_RESET_FLAG: 'og_clean_test_env_v1',
+  SYNCED_ORDER_IDS: 'og_synced_order_ids_v1',
+  PENDING_ORDER_IDS: 'og_pending_order_ids_v1',
+  DELETED_ORDER_IDS: 'og_deleted_order_ids_v1',
 };
 
 // Dados iniciais zerados para testes reais — mantendo apenas o responsável técnico da oficina (Rico)
@@ -79,8 +82,15 @@ export const INITIAL_WORKSHOP_PROFILE: WorkshopProfile = {
   updatedAt: '2026-11-30T12:00:00Z',
 };
 
-// Helper seguro de LocalStorage
+// Cache em memória (usado exclusivamente quando conectado ao Supabase, sem persistir no navegador)
+let cloudOnlyMode = false;
+const memoryCache: Record<string, unknown> = {};
+
+// Helper seguro de Storage (em memória no modo nuvem, localStorage apenas se sem banco)
 function getFromStorage<T>(key: string, fallback: T): T {
+  if (cloudOnlyMode) {
+    return key in memoryCache ? (memoryCache[key] as T) : fallback;
+  }
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return fallback;
@@ -92,6 +102,15 @@ function getFromStorage<T>(key: string, fallback: T): T {
 }
 
 function setToStorage<T>(key: string, value: T): void {
+  memoryCache[key] = value;
+  if (cloudOnlyMode) {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // ignora
+    }
+    return;
+  }
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch (e) {
@@ -242,7 +261,117 @@ export function normalizeStoredOrder(order: any): ServiceOrder {
 }
 
 export const StorageService = {
+  setCloudOnlyMode(enabled: boolean): void {
+    cloudOnlyMode = enabled;
+    if (enabled) {
+      this.clearOperationalLocalStorage();
+    }
+  },
+
+  isCloudOnlyMode(): boolean {
+    return cloudOnlyMode;
+  },
+
+  clearOperationalLocalStorage(): void {
+    try {
+      Object.values(STORAGE_KEYS).forEach((key) => {
+        localStorage.removeItem(key);
+      });
+    } catch (e) {
+      console.error('Erro ao limpar storage local:', e);
+    }
+  },
+
+  readLegacyLocalSnapshot(): {
+    hasData: boolean;
+    clients: Client[];
+    vehicles: Vehicle[];
+    parts: Part[];
+    services: ServiceItem[];
+    purchases: SupplierPurchase[];
+    orders: ServiceOrder[];
+    transactions: FinancialTransaction[];
+    maintenanceRecords: MaintenanceRecord[];
+  } {
+    const safeRead = <T,>(key: string, fallback: T): T => {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return fallback;
+        const parsed = JSON.parse(raw);
+        return parsed ?? fallback;
+      } catch {
+        return fallback;
+      }
+    };
+    const clients = safeRead<Client[]>(STORAGE_KEYS.CLIENTS, []);
+    const vehicles = safeRead<Vehicle[]>(STORAGE_KEYS.VEHICLES, []);
+    const parts = safeRead<Part[]>(STORAGE_KEYS.PARTS, []);
+    const services = safeRead<ServiceItem[]>(STORAGE_KEYS.SERVICES, []);
+    const purchases = safeRead<SupplierPurchase[]>(STORAGE_KEYS.PURCHASES, []);
+    const rawOrders = safeRead<unknown[]>(STORAGE_KEYS.ORDERS, []);
+    const orders = Array.isArray(rawOrders) ? rawOrders.map(normalizeStoredOrder) : [];
+    const transactions = safeRead<FinancialTransaction[]>(STORAGE_KEYS.TRANSACTIONS, []);
+    const maintenanceRecords = safeRead<MaintenanceRecord[]>(STORAGE_KEYS.MAINTENANCE, []);
+
+    const hasData =
+      orders.length > 0 ||
+      clients.length > 0 ||
+      vehicles.length > 0 ||
+      parts.length > 0 ||
+      purchases.length > 0 ||
+      transactions.length > 0 ||
+      maintenanceRecords.length > 0;
+
+    return {
+      hasData,
+      clients,
+      vehicles,
+      parts,
+      services,
+      purchases,
+      orders,
+      transactions,
+      maintenanceRecords,
+    };
+  },
+
+  hydrateFromCloud(data: {
+    clients?: Client[];
+    vehicles?: Vehicle[];
+    mechanics?: Mechanic[];
+    parts?: Part[];
+    services?: ServiceItem[];
+    orders?: ServiceOrder[];
+    transactions?: FinancialTransaction[];
+    maintenanceRecords?: MaintenanceRecord[];
+    purchases?: SupplierPurchase[];
+    workshopProfile?: WorkshopProfile;
+  }): void {
+    setToStorage(STORAGE_KEYS.CLIENTS, Array.isArray(data.clients) ? data.clients : []);
+    setToStorage(STORAGE_KEYS.VEHICLES, Array.isArray(data.vehicles) ? data.vehicles : []);
+    setToStorage(
+      STORAGE_KEYS.MECHANICS,
+      Array.isArray(data.mechanics) && data.mechanics.length > 0 ? data.mechanics : INITIAL_MECHANICS
+    );
+    setToStorage(STORAGE_KEYS.PARTS, Array.isArray(data.parts) ? data.parts : []);
+    setToStorage(STORAGE_KEYS.SERVICES, Array.isArray(data.services) ? data.services : []);
+    setToStorage(
+      STORAGE_KEYS.ORDERS,
+      Array.isArray(data.orders) ? data.orders.map(normalizeStoredOrder) : []
+    );
+    setToStorage(STORAGE_KEYS.TRANSACTIONS, Array.isArray(data.transactions) ? data.transactions : []);
+    setToStorage(
+      STORAGE_KEYS.MAINTENANCE,
+      Array.isArray(data.maintenanceRecords) ? data.maintenanceRecords : []
+    );
+    setToStorage(STORAGE_KEYS.PURCHASES, Array.isArray(data.purchases) ? data.purchases : []);
+    if (data.workshopProfile) {
+      setToStorage(STORAGE_KEYS.WORKSHOP_PROFILE, data.workshopProfile);
+    }
+  },
+
   initStorage() {
+    if (cloudOnlyMode) return;
     // Limpa dados mockup antigos uma única vez ao iniciar o ambiente de testes reais
     if (!localStorage.getItem(STORAGE_KEYS.CLEAN_RESET_FLAG)) {
       this.resetToDefault();
@@ -293,6 +422,9 @@ export const StorageService = {
     setToStorage(STORAGE_KEYS.MAINTENANCE, INITIAL_MAINTENANCE_RECORDS);
     setToStorage(STORAGE_KEYS.PURCHASES, INITIAL_PURCHASES);
     setToStorage(STORAGE_KEYS.WORKSHOP_PROFILE, INITIAL_WORKSHOP_PROFILE);
+    setToStorage(STORAGE_KEYS.SYNCED_ORDER_IDS, []);
+    setToStorage(STORAGE_KEYS.PENDING_ORDER_IDS, []);
+    setToStorage(STORAGE_KEYS.DELETED_ORDER_IDS, []);
   },
 
   // Perfil & Dados da Oficina
@@ -672,5 +804,51 @@ export const StorageService = {
       console.error('Falha ao importar JSON de backup:', e);
       return false;
     }
+  },
+
+  // Controle de Sincronização Bidirecional de O.S. entre Dispositivos
+  getKnownSyncedOrderIds(): string[] {
+    return getFromStorage<string[]>(STORAGE_KEYS.SYNCED_ORDER_IDS, []);
+  },
+  setKnownSyncedOrderIds(ids: string[]): void {
+    setToStorage(STORAGE_KEYS.SYNCED_ORDER_IDS, Array.from(new Set(ids)));
+  },
+  addKnownSyncedOrderId(id: string): void {
+    if (!id) return;
+    const current = this.getKnownSyncedOrderIds();
+    if (!current.includes(id)) {
+      setToStorage(STORAGE_KEYS.SYNCED_ORDER_IDS, [...current, id]);
+    }
+  },
+  getPendingOrderIds(): string[] {
+    return getFromStorage<string[]>(STORAGE_KEYS.PENDING_ORDER_IDS, []);
+  },
+  markOrderPendingSync(id: string): void {
+    if (!id) return;
+    const current = this.getPendingOrderIds();
+    if (!current.includes(id)) {
+      setToStorage(STORAGE_KEYS.PENDING_ORDER_IDS, [...current, id]);
+    }
+  },
+  clearOrderPendingSync(id: string): void {
+    if (!id) return;
+    const current = this.getPendingOrderIds().filter((x) => x !== id);
+    setToStorage(STORAGE_KEYS.PENDING_ORDER_IDS, current);
+  },
+  getDeletedOrderIds(): string[] {
+    return getFromStorage<string[]>(STORAGE_KEYS.DELETED_ORDER_IDS, []);
+  },
+  markOrderDeleted(id: string): void {
+    if (!id) return;
+    const current = this.getDeletedOrderIds();
+    if (!current.includes(id)) {
+      setToStorage(STORAGE_KEYS.DELETED_ORDER_IDS, [...current, id]);
+    }
+    this.clearOrderPendingSync(id);
+  },
+  clearOrderDeleted(id: string): void {
+    if (!id) return;
+    const current = this.getDeletedOrderIds().filter((x) => x !== id);
+    setToStorage(STORAGE_KEYS.DELETED_ORDER_IDS, current);
   },
 };

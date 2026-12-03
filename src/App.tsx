@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Client,
   Vehicle,
@@ -63,7 +63,10 @@ export const App: React.FC = () => {
   const [cloudUnlocked, setCloudUnlocked] = useState(false);
   const [syncWarning, setSyncWarning] = useState<string | null>(null);
 
-  const loadAllData = () => {
+  const isSyncingRef = useRef(false);
+  const activeWritesRef = useRef(0);
+
+  const loadAllData = useCallback(() => {
     setClients(StorageService.getClients());
     setVehicles(StorageService.getVehicles());
     setMechanics(StorageService.getMechanics());
@@ -74,84 +77,237 @@ export const App: React.FC = () => {
     setMaintenanceRecords(StorageService.getMaintenanceRecords());
     setPurchases(StorageService.getPurchases());
     setWorkshopProfile(StorageService.getWorkshopProfile());
-  };
+  }, []);
 
-  const syncWithCloud = (task: () => Promise<void>) => {
-    if (!cloudConfigured || !CloudSyncService.hasToken()) return;
-    task().catch((err) => {
-      console.error('Erro de sincronização:', err);
-      if (!CloudSyncService.hasToken()) {
-        setCloudUnlocked(false);
-      } else {
-        setSyncWarning(err instanceof Error ? err.message : 'Falha ao sincronizar com o banco.');
-        setTimeout(() => setSyncWarning(null), 5000);
-      }
-    });
-  };
+  const syncFromCloud = useCallback(async () => {
+    if (!CloudSyncService.isCloudActive() || !CloudSyncService.hasToken()) return;
+    if (isSyncingRef.current || activeWritesRef.current > 0) return;
 
-  const handleCloudAuthenticated = async () => {
+    isSyncingRef.current = true;
     try {
       const cloudData = await CloudSyncService.bootstrap();
-      const hasCloudData =
-        (cloudData.orders && cloudData.orders.length > 0) ||
-        (cloudData.clients && cloudData.clients.length > 0) ||
-        (cloudData.parts && cloudData.parts.length > 0);
-
-      if (hasCloudData) {
-        StorageService.importAllData(
-          JSON.stringify({
-            clients: cloudData.clients || [],
-            vehicles: cloudData.vehicles || [],
-            mechanics: cloudData.mechanics || [],
-            parts: cloudData.parts || [],
-            services: cloudData.services || [],
-            orders: cloudData.orders || [],
-            transactions: cloudData.transactions || [],
-            maintenance: cloudData.maintenanceRecords || [],
-            purchases: cloudData.purchases || [],
-            workshopProfile: cloudData.workshopProfile,
-          })
-        );
+      if (activeWritesRef.current === 0) {
+        StorageService.hydrateFromCloud(cloudData);
+        loadAllData();
       }
+    } catch (err) {
+      console.warn('Falha ao atualizar dados da nuvem:', err);
+      if (!CloudSyncService.hasToken()) {
+        setCloudUnlocked(false);
+      }
+    } finally {
+      isSyncingRef.current = false;
+    }
+  }, [loadAllData]);
+
+  const runCloudWrite = useCallback((task: () => Promise<void>) => {
+    if (!CloudSyncService.isCloudActive() || !CloudSyncService.hasToken()) return;
+    activeWritesRef.current += 1;
+    task()
+      .catch((err) => {
+        console.error('Erro ao gravar na base de dados:', err);
+        if (!CloudSyncService.hasToken()) {
+          setCloudUnlocked(false);
+        } else {
+          setSyncWarning(err instanceof Error ? err.message : 'Falha ao salvar dados no servidor.');
+          setTimeout(() => setSyncWarning(null), 6000);
+        }
+      })
+      .finally(() => {
+        activeWritesRef.current = Math.max(0, activeWritesRef.current - 1);
+      });
+  }, []);
+
+  const handleCloudAuthenticated = useCallback(async () => {
+    // Lê eventuais dados locais antigos (pré-nuvem pura) uma única vez para não perder O.S. pendente no aparelho
+    const legacySnapshot = StorageService.readLegacyLocalSnapshot();
+    // Ativa modo nuvem pura e remove dados operacionais do navegador imediatamente
+    StorageService.setCloudOnlyMode(true);
+
+    try {
+      let cloudData = await CloudSyncService.bootstrap();
+
+      if (legacySnapshot.hasData) {
+        const cloudClientIds = new Set((cloudData.clients || []).map((c) => c.id));
+        const cloudVehicleIds = new Set((cloudData.vehicles || []).map((v) => v.id));
+        const cloudPartIds = new Set((cloudData.parts || []).map((p) => p.id));
+        const cloudPurchaseIds = new Set((cloudData.purchases || []).map((p) => p.id));
+        const cloudOrderIds = new Set((cloudData.orders || []).map((o) => o.id));
+        const cloudTxIds = new Set((cloudData.transactions || []).map((t) => t.id));
+        const cloudMaintIds = new Set((cloudData.maintenanceRecords || []).map((m) => m.id));
+
+        let migratedAny = false;
+
+        for (const cli of legacySnapshot.clients) {
+          if (!cloudClientIds.has(cli.id)) {
+            try {
+              await CloudSyncService.saveClient(cli);
+              migratedAny = true;
+            } catch (e) {
+              console.warn('Falha ao migrar cliente local:', e);
+            }
+          }
+        }
+
+        for (const veh of legacySnapshot.vehicles) {
+          if (!cloudVehicleIds.has(veh.id)) {
+            try {
+              await CloudSyncService.saveVehicle(veh);
+              migratedAny = true;
+            } catch (e) {
+              console.warn('Falha ao migrar veículo local:', e);
+            }
+          }
+        }
+
+        const missingParts = legacySnapshot.parts.filter((p) => !cloudPartIds.has(p.id));
+        if (missingParts.length > 0) {
+          try {
+            await CloudSyncService.syncAllParts(missingParts);
+            migratedAny = true;
+          } catch (e) {
+            console.warn('Falha ao migrar peças locais:', e);
+          }
+        }
+
+        for (const pur of legacySnapshot.purchases) {
+          if (!cloudPurchaseIds.has(pur.id)) {
+            try {
+              await CloudSyncService.savePurchase(pur);
+              migratedAny = true;
+            } catch (e) {
+              console.warn('Falha ao migrar compra local:', e);
+            }
+          }
+        }
+
+        for (const ord of legacySnapshot.orders) {
+          if (!cloudOrderIds.has(ord.id)) {
+            try {
+              const cli = legacySnapshot.clients.find((c) => c.id === ord.clientId);
+              const veh = legacySnapshot.vehicles.find((v) => v.id === ord.vehicleId);
+              await CloudSyncService.saveOrder(ord, cli, veh);
+              migratedAny = true;
+            } catch (e) {
+              console.warn('Falha ao migrar OS local:', e);
+            }
+          }
+        }
+
+        for (const tx of legacySnapshot.transactions) {
+          if (!cloudTxIds.has(tx.id)) {
+            try {
+              await CloudSyncService.saveTransaction(tx);
+              migratedAny = true;
+            } catch (e) {
+              console.warn('Falha ao migrar transação local:', e);
+            }
+          }
+        }
+
+        for (const rec of legacySnapshot.maintenanceRecords) {
+          if (!cloudMaintIds.has(rec.id)) {
+            try {
+              await CloudSyncService.saveMaintenanceRecord(rec);
+              migratedAny = true;
+            } catch (e) {
+              console.warn('Falha ao migrar manutenção local:', e);
+            }
+          }
+        }
+
+        if (migratedAny) {
+          cloudData = await CloudSyncService.bootstrap();
+        }
+      }
+
+      StorageService.hydrateFromCloud(cloudData);
       loadAllData();
       setCloudUnlocked(true);
     } catch (err) {
-      console.warn('Bootstrap fallback, liberando acesso local:', err);
-      loadAllData();
+      console.error('Erro ao carregar dados do banco:', err);
+      setSyncWarning('Não foi possível carregar os dados do servidor.');
       setCloudUnlocked(true);
     }
-  };
+  }, [loadAllData]);
 
-  // Inicialização do Storage + Verificação do Banco em Nuvem
+  // Verificação inicial da base em nuvem + carga imediata quando já autenticado
   useEffect(() => {
-    StorageService.initStorage();
-    loadAllData();
-
+    let active = true;
     CloudSyncService.getAuthStatus()
-      .then((status) => {
+      .then(async (status) => {
+        if (!active) return;
         setCloudConfigured(status.cloudConfigured);
         setNeedsCloudSetup(status.needsSetup);
-        setCloudUnlocked(!status.cloudConfigured);
-        setCloudChecked(true);
+        if (status.cloudConfigured) {
+          StorageService.setCloudOnlyMode(true);
+          if (status.authenticated) {
+            await handleCloudAuthenticated();
+          } else {
+            setCloudUnlocked(false);
+          }
+        } else {
+          StorageService.initStorage();
+          loadAllData();
+          setCloudUnlocked(true);
+        }
+        if (active) setCloudChecked(true);
       })
       .catch(() => {
+        if (!active) return;
+        StorageService.initStorage();
+        loadAllData();
         setCloudConfigured(false);
         setCloudUnlocked(true);
         setCloudChecked(true);
       });
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [handleCloudAuthenticated, loadAllData]);
+
+  // Sincronização rápida e automática quando o app volta ao foco ou entre celular/PC
+  useEffect(() => {
+    if (!cloudConfigured || !cloudUnlocked) return;
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void syncFromCloud();
+      }
+    };
+    const handleOnline = () => {
+      void syncFromCloud();
+    };
+
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('online', handleOnline);
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void syncFromCloud();
+      }
+    }, 5000);
+
+    return () => {
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('online', handleOnline);
+      window.clearInterval(intervalId);
+    };
+  }, [cloudConfigured, cloudUnlocked, syncFromCloud]);
 
   // Ações de Gestão do Perfil da Oficina
   const handleSaveWorkshopProfile = (updatedProfile: WorkshopProfile) => {
     StorageService.saveWorkshopProfile(updatedProfile);
     setWorkshopProfile(updatedProfile);
-    syncWithCloud(() => CloudSyncService.saveWorkshopProfile(updatedProfile));
+    runCloudWrite(() => CloudSyncService.saveWorkshopProfile(updatedProfile));
   };
 
   const handleResetWorkshopProfile = () => {
     const initial = StorageService.resetWorkshopProfile();
     setWorkshopProfile(initial);
-    syncWithCloud(() => CloudSyncService.saveWorkshopProfile(initial));
+    runCloudWrite(() => CloudSyncService.saveWorkshopProfile(initial));
   };
 
   // Contagem de carros no pátio (ativos)
@@ -194,17 +350,16 @@ export const App: React.FC = () => {
   };
 
   const handleSaveMechanicOrder = (savedOrder: ServiceOrder) => {
-    // Se a ordem for aprovada, executada ou finalizada, desconta peças do estoque
+    let updatedParts: Part[] | null = null;
     if (['aprovado', 'em_andamento', 'pronto', 'finalizado'].includes(savedOrder.status)) {
       StorageService.deductStockForOrder(savedOrder);
-      const updatedParts = StorageService.getParts();
+      updatedParts = StorageService.getParts();
       setParts(updatedParts);
-      syncWithCloud(() => CloudSyncService.syncAllParts(updatedParts));
     }
 
-    // Se foi marcada como PAGA ou quitada na liberação, registra a transação financeira
+    let createdTx: FinancialTransaction | null = null;
     if (savedOrder.isPaid && (!mechanicOrder || !mechanicOrder.isPaid)) {
-      const newTx: FinancialTransaction = {
+      createdTx = {
         id: 'trx-' + Date.now(),
         type: 'receita',
         category: 'Ordem de Serviço',
@@ -216,19 +371,18 @@ export const App: React.FC = () => {
         serviceOrderId: savedOrder.id,
         createdAt: new Date().toISOString(),
       };
-      StorageService.saveTransaction(newTx);
+      StorageService.saveTransaction(createdTx);
       setTransactions(StorageService.getTransactions());
-      syncWithCloud(() => CloudSyncService.saveTransaction(newTx));
     }
 
-    // Se a OS for finalizada/entregue, memoriza os serviços preventivos realizados no histórico
+    const createdMRecs: MaintenanceRecord[] = [];
     if (savedOrder.status === 'finalizado') {
-      const v = vehicles.find((veh) => veh.id === savedOrder.vehicleId);
+      const v = StorageService.getVehicles().find((veh) => veh.id === savedOrder.vehicleId);
       if (v) {
         savedOrder.services.forEach((s) => {
           const mRec = PreventiveMaintenanceService.createMaintenanceRecord(savedOrder, s.description, v);
           StorageService.saveMaintenanceRecord(mRec);
-          syncWithCloud(() => CloudSyncService.saveMaintenanceRecord(mRec));
+          createdMRecs.push(mRec);
         });
         setMaintenanceRecords(StorageService.getMaintenanceRecords());
       }
@@ -237,24 +391,33 @@ export const App: React.FC = () => {
     StorageService.saveOrder(savedOrder);
     setOrders(StorageService.getOrders());
     setMechanicOrder(savedOrder);
-    syncWithCloud(() => CloudSyncService.saveOrder(savedOrder));
+
+    const matchedClient = StorageService.getClients().find((c) => c.id === savedOrder.clientId);
+    const matchedVehicle = StorageService.getVehicles().find((v) => v.id === savedOrder.vehicleId);
+    runCloudWrite(async () => {
+      await CloudSyncService.saveOrder(savedOrder, matchedClient, matchedVehicle);
+      if (updatedParts) await CloudSyncService.syncAllParts(updatedParts);
+      if (createdTx) await CloudSyncService.saveTransaction(createdTx);
+      if (createdMRecs.length > 0) {
+        await Promise.all(createdMRecs.map((m) => CloudSyncService.saveMaintenanceRecord(m)));
+      }
+    });
   };
 
   const handleSaveOrder = (savedOrder: ServiceOrder) => {
-    // Se a ordem for aprovada, executada ou finalizada, desconta peças do estoque
+    let updatedParts: Part[] | null = null;
     if (
       ['aprovado', 'em_andamento', 'pronto', 'finalizado'].includes(savedOrder.status) &&
       (!editingOrder || ['orcamento', 'aguardando_aprovacao'].includes(editingOrder.status))
     ) {
       StorageService.deductStockForOrder(savedOrder);
-      const updatedParts = StorageService.getParts();
+      updatedParts = StorageService.getParts();
       setParts(updatedParts);
-      syncWithCloud(() => CloudSyncService.syncAllParts(updatedParts));
     }
 
-    // Se foi marcada como PAGA, registra a transação financeira de receita automaticamente!
+    let createdTx: FinancialTransaction | null = null;
     if (savedOrder.isPaid && (!editingOrder || !editingOrder.isPaid)) {
-      const newTx: FinancialTransaction = {
+      createdTx = {
         id: 'trx-' + Date.now(),
         type: 'receita',
         category: 'Ordem de Serviço',
@@ -266,19 +429,18 @@ export const App: React.FC = () => {
         serviceOrderId: savedOrder.id,
         createdAt: new Date().toISOString(),
       };
-      StorageService.saveTransaction(newTx);
+      StorageService.saveTransaction(createdTx);
       setTransactions(StorageService.getTransactions());
-      syncWithCloud(() => CloudSyncService.saveTransaction(newTx));
     }
 
-    // Se a OS for finalizada, memoriza os serviços preventivos realizados no histórico!
+    const createdMRecs: MaintenanceRecord[] = [];
     if (savedOrder.status === 'finalizado') {
-      const v = vehicles.find((veh) => veh.id === savedOrder.vehicleId);
+      const v = StorageService.getVehicles().find((veh) => veh.id === savedOrder.vehicleId);
       if (v) {
         savedOrder.services.forEach((s) => {
           const mRec = PreventiveMaintenanceService.createMaintenanceRecord(savedOrder, s.description, v);
           StorageService.saveMaintenanceRecord(mRec);
-          syncWithCloud(() => CloudSyncService.saveMaintenanceRecord(mRec));
+          createdMRecs.push(mRec);
         });
         setMaintenanceRecords(StorageService.getMaintenanceRecords());
       }
@@ -286,7 +448,18 @@ export const App: React.FC = () => {
 
     StorageService.saveOrder(savedOrder);
     setOrders(StorageService.getOrders());
-    syncWithCloud(() => CloudSyncService.saveOrder(savedOrder));
+
+    const matchedClient = StorageService.getClients().find((c) => c.id === savedOrder.clientId);
+    const matchedVehicle = StorageService.getVehicles().find((v) => v.id === savedOrder.vehicleId);
+    runCloudWrite(async () => {
+      await CloudSyncService.saveOrder(savedOrder, matchedClient, matchedVehicle);
+      if (updatedParts) await CloudSyncService.syncAllParts(updatedParts);
+      if (createdTx) await CloudSyncService.saveTransaction(createdTx);
+      if (createdMRecs.length > 0) {
+        await Promise.all(createdMRecs.map((m) => CloudSyncService.saveMaintenanceRecord(m)));
+      }
+    });
+
     setIsOrderModalOpen(false);
     setEditingOrder(null);
   };
@@ -304,21 +477,21 @@ export const App: React.FC = () => {
       finishedAt: newStatus === 'finalizado' ? new Date().toISOString() : order.finishedAt,
     };
 
+    let updatedParts: Part[] | null = null;
     if (newStatus === 'aprovado' || newStatus === 'em_andamento') {
       StorageService.deductStockForOrder(updated);
-      const updatedParts = StorageService.getParts();
+      updatedParts = StorageService.getParts();
       setParts(updatedParts);
-      syncWithCloud(() => CloudSyncService.syncAllParts(updatedParts));
     }
 
-    // Se finalizou via Kanban, memoriza serviços preventivos
+    const createdMRecs: MaintenanceRecord[] = [];
     if (newStatus === 'finalizado') {
-      const v = vehicles.find((veh) => veh.id === updated.vehicleId);
+      const v = StorageService.getVehicles().find((veh) => veh.id === updated.vehicleId);
       if (v) {
         updated.services.forEach((s) => {
           const mRec = PreventiveMaintenanceService.createMaintenanceRecord(updated, s.description, v);
           StorageService.saveMaintenanceRecord(mRec);
-          syncWithCloud(() => CloudSyncService.saveMaintenanceRecord(mRec));
+          createdMRecs.push(mRec);
         });
         setMaintenanceRecords(StorageService.getMaintenanceRecords());
       }
@@ -326,7 +499,16 @@ export const App: React.FC = () => {
 
     StorageService.saveOrder(updated);
     setOrders(StorageService.getOrders());
-    syncWithCloud(() => CloudSyncService.saveOrder(updated));
+
+    const matchedClient = StorageService.getClients().find((c) => c.id === updated.clientId);
+    const matchedVehicle = StorageService.getVehicles().find((v) => v.id === updated.vehicleId);
+    runCloudWrite(async () => {
+      await CloudSyncService.saveOrder(updated, matchedClient, matchedVehicle);
+      if (updatedParts) await CloudSyncService.syncAllParts(updatedParts);
+      if (createdMRecs.length > 0) {
+        await Promise.all(createdMRecs.map((m) => CloudSyncService.saveMaintenanceRecord(m)));
+      }
+    });
   };
 
   const handleQuickCheckout = (order: ServiceOrder, paymentMethod: PaymentMethod, isPaid: boolean) => {
@@ -343,20 +525,17 @@ export const App: React.FC = () => {
       updatedAt: now,
     };
 
-    // Deduz estoque caso ainda não tenha deduzido
     StorageService.deductStockForOrder(updatedOrder);
     const updatedParts = StorageService.getParts();
     setParts(updatedParts);
-    syncWithCloud(() => CloudSyncService.syncAllParts(updatedParts));
 
-    // Salva a OS
     StorageService.saveOrder(updatedOrder);
     setOrders(StorageService.getOrders());
-    syncWithCloud(() => CloudSyncService.saveOrder(updatedOrder));
 
-    // Cria sozinho a linha de entrada no Financeiro (sem ir pra tela do Financeiro)
-    const client = clients.find((c) => c.id === order.clientId);
-    const vehicle = vehicles.find((v) => v.id === order.vehicleId);
+    const allClients = StorageService.getClients();
+    const allVehicles = StorageService.getVehicles();
+    const client = allClients.find((c) => c.id === order.clientId);
+    const vehicle = allVehicles.find((v) => v.id === order.vehicleId);
     const clientName = client?.name || 'Cliente';
     const vehName = vehicle ? `${vehicle.brand} ${vehicle.model}` : 'Veículo';
 
@@ -376,17 +555,25 @@ export const App: React.FC = () => {
 
     StorageService.saveTransaction(newTx);
     setTransactions(StorageService.getTransactions());
-    syncWithCloud(() => CloudSyncService.saveTransaction(newTx));
 
-    // Memoriza os serviços preventivos para retorno do cliente
+    const createdMRecs: MaintenanceRecord[] = [];
     if (vehicle) {
       order.services.forEach((s) => {
         const mRec = PreventiveMaintenanceService.createMaintenanceRecord(updatedOrder, s.description, vehicle);
         StorageService.saveMaintenanceRecord(mRec);
-        syncWithCloud(() => CloudSyncService.saveMaintenanceRecord(mRec));
+        createdMRecs.push(mRec);
       });
       setMaintenanceRecords(StorageService.getMaintenanceRecords());
     }
+
+    runCloudWrite(async () => {
+      await CloudSyncService.saveOrder(updatedOrder, client, vehicle);
+      await CloudSyncService.syncAllParts(updatedParts);
+      await CloudSyncService.saveTransaction(newTx);
+      if (createdMRecs.length > 0) {
+        await Promise.all(createdMRecs.map((m) => CloudSyncService.saveMaintenanceRecord(m)));
+      }
+    });
   };
 
   const handlePrintReceipt = (order: ServiceOrder) => {
@@ -399,14 +586,14 @@ export const App: React.FC = () => {
     StorageService.savePurchase(purchase);
     setPurchases(StorageService.getPurchases());
     setTransactions(StorageService.getTransactions());
-    syncWithCloud(() => CloudSyncService.savePurchase(purchase));
+    runCloudWrite(() => CloudSyncService.savePurchase(purchase));
   };
 
   const handleDeletePurchase = (id: string) => {
     StorageService.deletePurchase(id);
     setPurchases(StorageService.getPurchases());
     setTransactions(StorageService.getTransactions());
-    syncWithCloud(() => CloudSyncService.deletePurchase(id));
+    runCloudWrite(() => CloudSyncService.deletePurchase(id));
   };
 
   const handlePayPurchaseInstallment = (purchaseId: string, installmentNumber: number, customPaidDate?: string) => {
@@ -418,7 +605,7 @@ export const App: React.FC = () => {
 
     const updatedPurchase = updatedPurchases.find((p) => p.id === purchaseId);
     if (updatedPurchase) {
-      syncWithCloud(async () => {
+      runCloudWrite(async () => {
         await CloudSyncService.savePurchase(updatedPurchase);
         const linkedTxs = updatedTransactions.filter((t) => t.supplierPurchaseId === purchaseId);
         await Promise.all(linkedTxs.map((tx) => CloudSyncService.saveTransaction(tx)));
@@ -430,16 +617,17 @@ export const App: React.FC = () => {
   const handleSavePart = (part: Part) => {
     StorageService.savePart(part);
     setParts(StorageService.getParts());
-    syncWithCloud(() => CloudSyncService.savePart(part));
+    runCloudWrite(() => CloudSyncService.savePart(part));
   };
 
   const handleBulkImportParts = (newParts: Part[], invoiceInfo?: ParsedXMLInvoice) => {
     StorageService.bulkUpsertParts(newParts);
     const updatedParts = StorageService.getParts();
     setParts(updatedParts);
-    syncWithCloud(() => CloudSyncService.syncAllParts(updatedParts));
 
-    // Registra a compra e a conta a pagar se for importação via NF-e XML
+    let newPurchase: SupplierPurchase | null = null;
+    let newExpense: FinancialTransaction | null = null;
+
     if (invoiceInfo) {
       const purchaseId = 'pur-' + Date.now();
       const firstDue = invoiceInfo.firstDueDate || new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
@@ -460,7 +648,7 @@ export const App: React.FC = () => {
         };
       });
 
-      const newPurchase: SupplierPurchase = {
+      newPurchase = {
         id: purchaseId,
         nfeNumber: invoiceInfo.nfeNumber,
         supplierName: invoiceInfo.supplierName,
@@ -482,10 +670,8 @@ export const App: React.FC = () => {
 
       StorageService.savePurchase(newPurchase);
       setPurchases(StorageService.getPurchases());
-      syncWithCloud(() => CloudSyncService.savePurchase(newPurchase));
 
-      // Registra despesa financeira na categoria Peças
-      const newExpense: FinancialTransaction = {
+      newExpense = {
         id: 'trx-' + Date.now(),
         type: 'despesa',
         category: 'Peças',
@@ -499,64 +685,79 @@ export const App: React.FC = () => {
       };
       StorageService.saveTransaction(newExpense);
       setTransactions(StorageService.getTransactions());
-      syncWithCloud(() => CloudSyncService.saveTransaction(newExpense));
     }
+
+    runCloudWrite(async () => {
+      if (newPurchase) await CloudSyncService.savePurchase(newPurchase);
+      await CloudSyncService.syncAllParts(updatedParts);
+      if (newExpense) await CloudSyncService.saveTransaction(newExpense);
+    });
   };
 
   const handleDeletePart = (id: string) => {
     StorageService.deletePart(id);
     setParts(StorageService.getParts());
-    syncWithCloud(() => CloudSyncService.deletePart(id));
+    runCloudWrite(() => CloudSyncService.deletePart(id));
   };
 
   // Ações de Clientes & Veículos
   const handleSaveClient = (client: Client, newVehicle?: Vehicle) => {
     StorageService.saveClient(client);
-    syncWithCloud(() => CloudSyncService.saveClient(client));
+    setClients(StorageService.getClients());
     if (newVehicle) {
       StorageService.saveVehicle(newVehicle);
       setVehicles(StorageService.getVehicles());
-      syncWithCloud(() => CloudSyncService.saveVehicle(newVehicle));
     }
-    setClients(StorageService.getClients());
+    runCloudWrite(async () => {
+      await CloudSyncService.saveClient(client);
+      if (newVehicle) {
+        await CloudSyncService.saveVehicle(newVehicle);
+      }
+    });
   };
 
   const handleSaveVehicle = (vehicle: Vehicle) => {
     StorageService.saveVehicle(vehicle);
     setVehicles(StorageService.getVehicles());
-    syncWithCloud(() => CloudSyncService.saveVehicle(vehicle));
+    const matchedClient = StorageService.getClients().find((c) => c.id === vehicle.clientId);
+    runCloudWrite(async () => {
+      if (matchedClient) {
+        await CloudSyncService.saveClient(matchedClient);
+      }
+      await CloudSyncService.saveVehicle(vehicle);
+    });
   };
 
   const handleDeleteClient = (id: string) => {
     StorageService.deleteClient(id);
     setClients(StorageService.getClients());
-    syncWithCloud(() => CloudSyncService.deleteClient(id));
+    runCloudWrite(() => CloudSyncService.deleteClient(id));
   };
 
   // Ações Financeiras
   const handleSaveTransaction = (tx: FinancialTransaction) => {
     StorageService.saveTransaction(tx);
     setTransactions(StorageService.getTransactions());
-    syncWithCloud(() => CloudSyncService.saveTransaction(tx));
+    runCloudWrite(() => CloudSyncService.saveTransaction(tx));
   };
 
   const handleDeleteTransaction = (id: string) => {
     StorageService.deleteTransaction(id);
     setTransactions(StorageService.getTransactions());
-    syncWithCloud(() => CloudSyncService.deleteTransaction(id));
+    runCloudWrite(() => CloudSyncService.deleteTransaction(id));
   };
 
   // Ações de Manutenção Preventiva & Retorno
   const handleSaveMaintenanceRecord = (record: MaintenanceRecord) => {
     StorageService.saveMaintenanceRecord(record);
     setMaintenanceRecords(StorageService.getMaintenanceRecords());
-    syncWithCloud(() => CloudSyncService.saveMaintenanceRecord(record));
+    runCloudWrite(() => CloudSyncService.saveMaintenanceRecord(record));
   };
 
   const handleDeleteMaintenanceRecord = (id: string) => {
     StorageService.deleteMaintenanceRecord(id);
     setMaintenanceRecords(StorageService.getMaintenanceRecords());
-    syncWithCloud(() => CloudSyncService.deleteMaintenanceRecord(id));
+    runCloudWrite(() => CloudSyncService.deleteMaintenanceRecord(id));
   };
 
   const handleUpdateContactStatus = (
@@ -565,7 +766,7 @@ export const App: React.FC = () => {
   ) => {
     StorageService.updateMaintenanceContactStatus(recordIds, contactStatus);
     setMaintenanceRecords(StorageService.getMaintenanceRecords());
-    syncWithCloud(() => CloudSyncService.updateMaintenanceContactStatus(recordIds, contactStatus));
+    runCloudWrite(() => CloudSyncService.updateMaintenanceContactStatus(recordIds, contactStatus));
   };
 
   const handleOpenNewOrderFromAlert = (
@@ -729,7 +930,7 @@ export const App: React.FC = () => {
 
     StorageService.saveMaintenanceRecord(newRecord);
     setMaintenanceRecords(StorageService.getMaintenanceRecords());
-    syncWithCloud(() => CloudSyncService.saveMaintenanceRecord(newRecord));
+    runCloudWrite(() => CloudSyncService.saveMaintenanceRecord(newRecord));
     setActiveTab('maintenance');
   };
 
@@ -739,7 +940,9 @@ export const App: React.FC = () => {
     setOrders(updatedOrders);
     const updated = updatedOrders.find((o) => o.id === orderId);
     if (updated) {
-      syncWithCloud(() => CloudSyncService.saveOrder(updated));
+      const matchedClient = StorageService.getClients().find((c) => c.id === updated.clientId);
+      const matchedVehicle = StorageService.getVehicles().find((v) => v.id === updated.vehicleId);
+      runCloudWrite(() => CloudSyncService.saveOrder(updated, matchedClient, matchedVehicle));
     }
   };
 
@@ -748,7 +951,7 @@ export const App: React.FC = () => {
     if (window.confirm('Deseja zerar os dados operacionais e manter apenas os dados da oficina (Rico Auto Mecânica)?')) {
       StorageService.resetToDefault();
       loadAllData();
-      syncWithCloud(() => CloudSyncService.resetDatabase());
+      runCloudWrite(() => CloudSyncService.resetDatabase());
     }
   };
 
@@ -763,7 +966,20 @@ export const App: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
-  if (cloudChecked && cloudConfigured && !cloudUnlocked) {
+  if (!cloudChecked) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 text-slate-200">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-8 h-8 rounded-full border-2 border-orange-500 border-t-transparent animate-spin" />
+          <span className="text-xs font-bold tracking-wide text-slate-400">
+            Sincronizando dados com a nuvem...
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  if (cloudConfigured && !cloudUnlocked) {
     return (
       <CloudAuthGate
         needsSetup={needsCloudSetup}
