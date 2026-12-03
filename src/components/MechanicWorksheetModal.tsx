@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import QRCode from 'qrcode';
 import {
   ServiceOrder,
   Client,
@@ -51,47 +52,107 @@ const getWorkshopPixData = () => {
   return {
     recipient: p.banking.pixBeneficiaryName || p.corporateName,
     cnpjKey: p.banking.pixKey || p.cnpj,
+    pixKeyType: p.banking.pixKeyType || 'cnpj',
     phoneKey: p.phone,
     bank: `${p.banking.bankName} • Agência: ${p.banking.agency} • C/C: ${p.banking.accountNumber}`,
     city: p.banking.pixCity || 'RIO DE JANEIRO',
   };
 };
 
-// Gerador de Payload Pix EMVCo com Checksum CRC16-CCITT
+// Normaliza chave Pix conforme especificação BR Code do Banco Central
+function normalizePixKey(
+  rawKey: string,
+  keyType?: 'cnpj' | 'cpf' | 'telefone' | 'email' | 'aleatoria'
+): string {
+  const trimmed = (rawKey || '').trim();
+  if (!trimmed) return '';
+
+  if (keyType === 'email' || trimmed.includes('@')) {
+    return trimmed.toLowerCase();
+  }
+
+  if (
+    keyType === 'aleatoria' ||
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed)
+  ) {
+    return trimmed.toLowerCase();
+  }
+
+  const digits = trimmed.replace(/\D/g, '');
+  const looksLikePhone =
+    keyType === 'telefone' ||
+    trimmed.startsWith('+') ||
+    /[()]/.test(trimmed);
+
+  if (looksLikePhone) {
+    if (!digits) return '';
+    if (trimmed.startsWith('+')) {
+      return `+${digits}`;
+    }
+    if (digits.length === 10 || digits.length === 11) {
+      return `+55${digits}`;
+    }
+    if (digits.startsWith('55') && (digits.length === 12 || digits.length === 13)) {
+      return `+${digits}`;
+    }
+    return `+${digits}`;
+  }
+
+  // CNPJ ou CPF: somente dígitos (sem pontos, barras ou traços)
+  if (keyType === 'cnpj' || keyType === 'cpf' || digits.length === 14 || digits.length === 11) {
+    return digits;
+  }
+
+  return trimmed;
+}
+
+// Gerador de Payload Pix EMVCo (Padrão BCB BR Code) com Checksum CRC16-CCITT
 function generatePixCode(
   pixKey: string,
   recipientName: string,
   city: string,
   amount: number,
-  txid: string = 'OFICINA'
+  txid: string = 'OFICINA',
+  keyType?: 'cnpj' | 'cpf' | 'telefone' | 'email' | 'aleatoria'
 ): string {
-  const cleanKey = pixKey.replace(/[^\d+a-zA-Z@.-]/g, '');
-  const cleanName = recipientName
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .slice(0, 25)
-    .toUpperCase();
-  const cleanCity = city
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .slice(0, 15)
-    .toUpperCase();
-  const amtStr = amount.toFixed(2);
+  const cleanKey = normalizePixKey(pixKey, keyType);
+  const cleanName =
+    recipientName
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9 ]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 25)
+      .trim()
+      .toUpperCase() || 'OFICINA';
+  const cleanCity =
+    city
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9 ]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 15)
+      .trim()
+      .toUpperCase() || 'RIO DE JANEIRO';
+  const cleanTxId = (txid || '***').replace(/[^a-zA-Z0-9]/g, '').slice(0, 25) || '***';
 
   const formatField = (id: string, val: string) => {
     const len = val.length.toString().padStart(2, '0');
     return `${id}${len}${val}`;
   };
 
-  const merchantAccountInfo = formatField('00', 'BR.GOV.BCB.PIX') + formatField('01', cleanKey);
-  const additionalData = formatField('05', txid || '***');
+  const merchantAccountInfo = formatField('00', 'br.gov.bcb.pix') + formatField('01', cleanKey);
+  const amountField = amount > 0 ? formatField('54', amount.toFixed(2)) : '';
+  const additionalData = formatField('05', cleanTxId);
 
   const payload =
     formatField('00', '01') +
     formatField('26', merchantAccountInfo) +
     formatField('52', '0000') +
     formatField('53', '986') +
-    formatField('54', amtStr) +
+    amountField +
     formatField('58', 'BR') +
     formatField('59', cleanName) +
     formatField('60', cleanCity) +
@@ -214,6 +275,44 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
   const [pixConfirmed, setPixConfirmed] = useState<boolean>(order.isPaid && order.paymentMethod === 'pix');
   const [pixAccount, setPixAccount] = useState<'oficina_cnpj' | 'oficina_celular'>('oficina_cnpj');
   const [copiedPix, setCopiedPix] = useState<boolean>(false);
+  const [pixQrDataUrl, setPixQrDataUrl] = useState<string>('');
+
+  const currentPixKey = pixAccount === 'oficina_cnpj' ? WORKSHOP_PIX_INFO.cnpjKey : WORKSHOP_PIX_INFO.phoneKey;
+  const currentPixKeyType = pixAccount === 'oficina_cnpj' ? WORKSHOP_PIX_INFO.pixKeyType : 'telefone';
+  const currentPixPayload = generatePixCode(
+    currentPixKey,
+    WORKSHOP_PIX_INFO.recipient,
+    WORKSHOP_PIX_INFO.city,
+    order.netTotal,
+    `OS${order.orderNumber.replace(/\D/g, '')}`,
+    currentPixKeyType
+  );
+
+  useEffect(() => {
+    let active = true;
+    if (!showReleaseModal || paymentChoice !== 'pix' || !currentPixPayload) {
+      return;
+    }
+    QRCode.toDataURL(currentPixPayload, {
+      width: 240,
+      margin: 2,
+      errorCorrectionLevel: 'M',
+      color: {
+        dark: '#0f172a',
+        light: '#ffffff',
+      },
+    })
+      .then((url) => {
+        if (active) setPixQrDataUrl(url);
+      })
+      .catch((err) => {
+        console.error('Erro ao gerar QR Code Pix:', err);
+        if (active) setPixQrDataUrl('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [showReleaseModal, paymentChoice, currentPixPayload]);
 
   // Cartão States
   const [cardType, setCardType] = useState<'debito' | 'credito'>(order.paymentMethod === 'cartao_debito' ? 'debito' : 'credito');
@@ -638,11 +737,23 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
   };
 
   // Copiar código Copia e Cola do Pix
-  const handleCopyPixCode = () => {
-    const key = pixAccount === 'oficina_cnpj' ? WORKSHOP_PIX_INFO.cnpjKey : WORKSHOP_PIX_INFO.phoneKey;
-    const code = generatePixCode(key, WORKSHOP_PIX_INFO.recipient, WORKSHOP_PIX_INFO.city, order.netTotal, `OS${order.orderNumber.replace(/\D/g, '')}`);
-    if (navigator?.clipboard?.writeText) {
-      navigator.clipboard.writeText(code);
+  const handleCopyPixCode = async () => {
+    const code = currentPixPayload;
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(code);
+      } else {
+        throw new Error('Clipboard API indisponível');
+      }
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = code;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
     }
     setCopiedPix(true);
     setTimeout(() => setCopiedPix(false), 3000);
@@ -2094,17 +2205,7 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                 {/* PAINEL DETALHADO CONFORME A FORMA ESCOLHIDA */}
 
                 {/* 1. PAINEL PIX OFICIAL DA OFICINA */}
-                {paymentChoice === 'pix' && (() => {
-                  const currentPixKey = pixAccount === 'oficina_cnpj' ? WORKSHOP_PIX_INFO.cnpjKey : WORKSHOP_PIX_INFO.phoneKey;
-                  const currentPixPayload = generatePixCode(
-                    currentPixKey,
-                    WORKSHOP_PIX_INFO.recipient,
-                    WORKSHOP_PIX_INFO.city,
-                    order.netTotal,
-                    `OS${order.orderNumber.replace(/\D/g, '')}`
-                  );
-
-                  return (
+                {paymentChoice === 'pix' && (
                     <div className="bg-slate-50 border border-cyan-200 rounded-xl p-3 sm:p-4 space-y-3.5 animate-fadeIn">
                       
                       {/* Cabeçalho da Conta da Oficina */}
@@ -2155,76 +2256,21 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                         </div>
                       </div>
 
-                      {/* QR Code + Copia e Cola */}
+                      {/* QR Code Real + Copia e Cola */}
                       <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row items-center gap-4 shadow-sm">
-                        {/* QR Code SVG Visual */}
+                        {/* Imagem Real do QR Code Pix */}
                         <div className="shrink-0 flex flex-col items-center">
-                          <svg viewBox="0 0 100 100" className="w-28 h-28 bg-white p-2 rounded-xl shadow-md border border-slate-200">
-                            <rect x="5" y="5" width="25" height="25" fill="#0f172a" rx="2" />
-                            <rect x="9" y="9" width="17" height="17" fill="#ffffff" rx="1" />
-                            <rect x="13" y="13" width="9" height="9" fill="#0f172a" rx="1" />
-
-                            <rect x="70" y="5" width="25" height="25" fill="#0f172a" rx="2" />
-                            <rect x="74" y="9" width="17" height="17" fill="#ffffff" rx="1" />
-                            <rect x="78" y="13" width="9" height="9" fill="#0f172a" rx="1" />
-
-                            <rect x="5" y="70" width="25" height="25" fill="#0f172a" rx="2" />
-                            <rect x="9" y="74" width="17" height="17" fill="#ffffff" rx="1" />
-                            <rect x="13" y="78" width="9" height="9" fill="#0f172a" rx="1" />
-
-                            <rect x="34" y="15" width="4" height="4" fill="#0f172a" />
-                            <rect x="42" y="15" width="4" height="4" fill="#0f172a" />
-                            <rect x="50" y="15" width="4" height="4" fill="#0f172a" />
-                            <rect x="58" y="15" width="4" height="4" fill="#0f172a" />
-                            <rect x="66" y="15" width="4" height="4" fill="#0f172a" />
-
-                            <rect x="15" y="34" width="4" height="4" fill="#0f172a" />
-                            <rect x="15" y="42" width="4" height="4" fill="#0f172a" />
-                            <rect x="15" y="50" width="4" height="4" fill="#0f172a" />
-                            <rect x="15" y="58" width="4" height="4" fill="#0f172a" />
-                            <rect x="15" y="66" width="4" height="4" fill="#0f172a" />
-
-                            <rect x="35" y="25" width="5" height="5" fill="#0f172a" />
-                            <rect x="45" y="25" width="5" height="5" fill="#0f172a" />
-                            <rect x="55" y="25" width="5" height="5" fill="#0f172a" />
-                            <rect x="65" y="25" width="5" height="5" fill="#0f172a" />
-
-                            <rect x="25" y="35" width="5" height="5" fill="#0f172a" />
-                            <rect x="75" y="35" width="5" height="5" fill="#0f172a" />
-                            <rect x="85" y="35" width="5" height="5" fill="#0f172a" />
-
-                            <rect x="25" y="45" width="5" height="5" fill="#0f172a" />
-                            <rect x="70" y="45" width="5" height="5" fill="#0f172a" />
-                            <rect x="80" y="45" width="5" height="5" fill="#0f172a" />
-
-                            <rect x="25" y="55" width="5" height="5" fill="#0f172a" />
-                            <rect x="65" y="55" width="5" height="5" fill="#0f172a" />
-                            <rect x="75" y="55" width="5" height="5" fill="#0f172a" />
-                            <rect x="85" y="55" width="5" height="5" fill="#0f172a" />
-
-                            <rect x="35" y="65" width="5" height="5" fill="#0f172a" />
-                            <rect x="45" y="65" width="5" height="5" fill="#0f172a" />
-                            <rect x="55" y="65" width="5" height="5" fill="#0f172a" />
-                            <rect x="65" y="65" width="5" height="5" fill="#0f172a" />
-
-                            <rect x="35" y="75" width="5" height="5" fill="#0f172a" />
-                            <rect x="50" y="75" width="5" height="5" fill="#0f172a" />
-                            <rect x="65" y="75" width="5" height="5" fill="#0f172a" />
-                            <rect x="80" y="75" width="5" height="5" fill="#0f172a" />
-
-                            <rect x="40" y="85" width="5" height="5" fill="#0f172a" />
-                            <rect x="55" y="85" width="5" height="5" fill="#0f172a" />
-                            <rect x="70" y="85" width="5" height="5" fill="#0f172a" />
-                            <rect x="85" y="85" width="5" height="5" fill="#0f172a" />
-
-                            {/* Badge Central Pix */}
-                            <rect x="36" y="36" width="28" height="28" rx="6" fill="#0284c7" />
-                            <rect x="38" y="38" width="24" height="24" rx="4" fill="#0f172a" />
-                            <path
-                              d="M50 42 L57 49 L53 50 L50 47 L47 50 L43 49 Z M50 58 L43 51 L47 50 L50 53 L53 50 L57 51 Z"
-                              fill="#38bdf8"
+                          {pixQrDataUrl ? (
+                            <img
+                              src={pixQrDataUrl}
+                              alt={`QR Code Pix de R$ ${order.netTotal.toFixed(2)}`}
+                              className="w-32 h-32 bg-white p-1.5 rounded-xl shadow-md border border-slate-200 object-contain"
                             />
-                          </svg>
+                          ) : (
+                            <div className="w-32 h-32 bg-slate-100 rounded-xl border border-slate-200 flex items-center justify-center text-slate-400">
+                              <QrCode className="w-10 h-10 animate-pulse" />
+                            </div>
+                          )}
                           <span className="text-[10px] text-slate-500 mt-1 font-mono">Aponte a câmera</span>
                         </div>
 
@@ -2299,8 +2345,7 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                       </div>
 
                     </div>
-                  );
-                })()}
+                )}
 
                 {/* 2. PAINEL CARTÃO (DÉBITO / CRÉDITO COM PARCELAS EM 1 CLIQUE) */}
                 {paymentChoice === 'cartao' && (
