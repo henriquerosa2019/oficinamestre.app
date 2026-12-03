@@ -31,14 +31,14 @@ export const WhatsAppService = {
 ${order.clientProvidedPartsNotes ? `  ℹ️ *Itens trazidos:* ${order.clientProvidedPartsNotes}\n` : ''}*Total Peças:* R$ 0,00`;
     } else if (order.partsSupplyMode === 'cliente_parcial') {
       const partsList = order.parts.length
-        ? order.parts.map((p) => `  • ${p.quantity}x ${p.description} (R$ ${p.total.toFixed(2)})`).join('\n')
+        ? order.parts.map((p) => `  • ${p.quantity}x ${p.description} (R$ ${(Number(p.total) || (Number(p.unitPrice || 0) * Number(p.quantity || 1))).toFixed(2)})`).join('\n')
         : '  (Nenhuma peça faltante)';
       partsSection = `📦 *Peças Faltantes (Fornecidas pela Oficina):*
 ${partsList}
 ${order.clientProvidedPartsNotes ? `  ℹ️ *Peças já trazidas pelo cliente:* ${order.clientProvidedPartsNotes}\n` : ''}*Total Peças Oficina:* R$ ${order.partsTotal.toFixed(2)}`;
     } else {
       const partsList = order.parts.length
-        ? order.parts.map((p) => `  • ${p.quantity}x ${p.description} (R$ ${p.total.toFixed(2)})`).join('\n')
+        ? order.parts.map((p) => `  • ${p.quantity}x ${p.description} (R$ ${(Number(p.total) || (Number(p.unitPrice || 0) * Number(p.quantity || 1))).toFixed(2)})`).join('\n')
         : '  (Nenhuma peça necessária)';
       partsSection = `📦 *Peças Recomendadas:*
 ${partsList}

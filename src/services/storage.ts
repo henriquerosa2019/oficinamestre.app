@@ -99,6 +99,148 @@ function setToStorage<T>(key: string, value: T): void {
   }
 }
 
+export function normalizeStoredOrder(order: any): ServiceOrder {
+  if (!order || typeof order !== 'object') {
+    return {
+      id: 'ord-' + Date.now(),
+      orderNumber: 'OS-0000',
+      clientId: '',
+      vehicleId: '',
+      mechanicId: '',
+      status: 'orcamento',
+      complaintDescription: '',
+      checklist: {
+        mileage: 0,
+        fuelLevel: 50,
+        hasSpareWheel: true,
+        hasJack: true,
+        hasLugWrench: true,
+        hasTriangle: true,
+        hasManual: true,
+        hasKeyChain: true,
+        lightsWorking: true,
+        hornWorking: true,
+        wipersWorking: true,
+        damagePoints: [],
+      },
+      parts: [],
+      services: [],
+      partsTotal: 0,
+      servicesTotal: 0,
+      grossTotal: 0,
+      discount: 0,
+      netTotal: 0,
+      partsCostTotal: 0,
+      mechanicsCommissionTotal: 0,
+      netProfit: 0,
+      profitMarginPercent: 0,
+      isPaid: false,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  const rawParts = Array.isArray(order.parts)
+    ? order.parts
+    : typeof order.parts === 'string'
+    ? (() => {
+        try {
+          const parsed = JSON.parse(order.parts);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      })()
+    : [];
+
+  const rawServices = Array.isArray(order.services)
+    ? order.services
+    : typeof order.services === 'string'
+    ? (() => {
+        try {
+          const parsed = JSON.parse(order.services);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      })()
+    : [];
+
+  const parts = rawParts.map((p: any) => {
+    const qty = Math.max(1, Number(p.quantity || p.qty || 1));
+    const unitPrice = Number(p.unitPrice ?? p.unit_price ?? p.price ?? 0);
+    const unitCost = Number(p.unitCost ?? p.unit_cost ?? p.costPrice ?? p.cost_price ?? 0);
+    const total = Number(p.total ?? p.total_price ?? (unitPrice * qty));
+    return {
+      id: String(p.id || `poi-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`),
+      partId: p.partId || p.part_id ? String(p.partId || p.part_id) : undefined,
+      code: String(p.code || p.sku || 'AVULSO'),
+      description: String(p.description || p.name || 'Peça'),
+      quantity: qty,
+      unitCost,
+      unitPrice,
+      total,
+      status: p.status || 'aguardando',
+    };
+  });
+
+  const services = rawServices.map((s: any) => {
+    const price = Number(s.price ?? s.standardPrice ?? s.standard_price ?? 0);
+    const commissionRate = Number(s.commissionRate ?? s.commission_rate ?? 15);
+    const commissionValue = Number(s.commissionValue ?? s.commission_value ?? ((price * commissionRate) / 100));
+    return {
+      id: String(s.id || `os-svc-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`),
+      serviceId: s.serviceId || s.service_id ? String(s.serviceId || s.service_id) : undefined,
+      description: String(s.description || s.name || 'Serviço'),
+      mechanicId: String(s.mechanicId || s.mechanic_id || ''),
+      price,
+      commissionRate,
+      commissionValue,
+      completed: Boolean(s.completed),
+      completedAt: s.completedAt || s.completed_at ? String(s.completedAt || s.completed_at) : undefined,
+      completedBy: s.completedBy || s.completed_by ? String(s.completedBy || s.completed_by) : undefined,
+    };
+  });
+
+  const partsSum = parts.reduce((acc: number, p: any) => acc + p.total, 0);
+  const servicesSum = services.reduce((acc: number, s: any) => acc + s.price, 0);
+
+  const partsTotal = Number(order.partsTotal ?? order.parts_total ?? partsSum);
+  const servicesTotal = Number(order.servicesTotal ?? order.services_total ?? servicesSum);
+  const grossTotal = Number(order.grossTotal ?? order.gross_total ?? (partsTotal + servicesTotal));
+  const discount = Number(order.discount || 0);
+  const netTotal = Number(order.netTotal ?? order.net_total ?? Math.max(0, grossTotal - discount));
+
+  return {
+    ...order,
+    id: String(order.id || ''),
+    orderNumber: String(order.orderNumber || order.order_number || 'OS-0000'),
+    clientId: String(order.clientId || order.client_id || ''),
+    vehicleId: String(order.vehicleId || order.vehicle_id || ''),
+    mechanicId: String(order.mechanicId || order.mechanic_id || ''),
+    status: order.status || 'orcamento',
+    complaintDescription: String(order.complaintDescription || order.complaint_description || ''),
+    technicalDiagnostic: order.technicalDiagnostic || order.technical_diagnostic || undefined,
+    mechanicNotes: order.mechanicNotes || order.mechanic_notes || undefined,
+    parts,
+    services,
+    partsSupplyMode: order.partsSupplyMode || order.parts_supply_mode || undefined,
+    clientProvidedPartsNotes: order.clientProvidedPartsNotes || order.client_provided_parts_notes || undefined,
+    partsTotal,
+    servicesTotal,
+    grossTotal,
+    discount,
+    netTotal,
+    partsCostTotal: Number(order.partsCostTotal ?? order.parts_cost_total ?? parts.reduce((acc: number, p: any) => acc + (p.unitCost * p.quantity), 0)),
+    mechanicsCommissionTotal: Number(order.mechanicsCommissionTotal ?? order.mechanics_commission_total ?? services.reduce((acc: number, s: any) => acc + s.commissionValue, 0)),
+    netProfit: Number(order.netProfit ?? order.net_profit ?? (netTotal - parts.reduce((acc: number, p: any) => acc + (p.unitCost * p.quantity), 0) - services.reduce((acc: number, s: any) => acc + s.commissionValue, 0))),
+    profitMarginPercent: Number(order.profitMarginPercent ?? order.profit_margin_percent ?? 0),
+    isPaid: Boolean(order.isPaid ?? order.is_paid),
+    createdAt: String(order.createdAt || order.created_at || new Date().toISOString()),
+    updatedAt: String(order.updatedAt || order.updated_at || new Date().toISOString()),
+  };
+}
+
 export const StorageService = {
   initStorage() {
     // Limpa dados mockup antigos uma única vez ao iniciar o ambiente de testes reais
@@ -381,13 +523,15 @@ export const StorageService = {
 
   // Service Orders
   getOrders(): ServiceOrder[] {
-    return getFromStorage<ServiceOrder[]>(STORAGE_KEYS.ORDERS, INITIAL_ORDERS);
+    const rawList = getFromStorage<ServiceOrder[]>(STORAGE_KEYS.ORDERS, INITIAL_ORDERS);
+    return (rawList || []).map(normalizeStoredOrder);
   },
   saveOrder(order: ServiceOrder): void {
     const orders = this.getOrders();
-    const index = orders.findIndex((o) => o.id === order.id);
-    if (index >= 0) orders[index] = order;
-    else orders.unshift(order);
+    const normalized = normalizeStoredOrder(order);
+    const index = orders.findIndex((o) => o.id === normalized.id);
+    if (index >= 0) orders[index] = normalized;
+    else orders.unshift(normalized);
     setToStorage(STORAGE_KEYS.ORDERS, orders);
   },
   updateOrderDiagnostic(orderId: string, diagnostic: string): void {
@@ -514,7 +658,11 @@ export const StorageService = {
       if (data.mechanics) setToStorage(STORAGE_KEYS.MECHANICS, data.mechanics);
       if (data.parts) setToStorage(STORAGE_KEYS.PARTS, data.parts);
       if (data.services) setToStorage(STORAGE_KEYS.SERVICES, data.services);
-      if (data.orders) setToStorage(STORAGE_KEYS.ORDERS, data.orders);
+      if (data.orders && Array.isArray(data.orders)) {
+        setToStorage(STORAGE_KEYS.ORDERS, data.orders.map(normalizeStoredOrder));
+      } else if (data.orders) {
+        setToStorage(STORAGE_KEYS.ORDERS, data.orders);
+      }
       if (data.transactions) setToStorage(STORAGE_KEYS.TRANSACTIONS, data.transactions);
       if (data.maintenance) setToStorage(STORAGE_KEYS.MAINTENANCE, data.maintenance);
       if (data.purchases) setToStorage(STORAGE_KEYS.PURCHASES, data.purchases);

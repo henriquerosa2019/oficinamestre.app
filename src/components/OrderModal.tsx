@@ -155,8 +155,71 @@ export const OrderModal: React.FC<OrderModalProps> = ({
   const [damagePoints, setDamagePoints] = useState(order?.checklist?.damagePoints || []);
 
   // Itens: Peças e Serviços
-  const [parts, setParts] = useState<OrderPartItem[]>(order?.parts || []);
-  const [services, setServices] = useState<OrderServiceItem[]>(order?.services || []);
+  const [parts, setParts] = useState<OrderPartItem[]>(() => {
+    const raw = order?.parts;
+    const arr = Array.isArray(raw)
+      ? raw
+      : typeof raw === 'string'
+      ? (() => {
+          try {
+            const p = JSON.parse(raw);
+            return Array.isArray(p) ? p : [];
+          } catch {
+            return [];
+          }
+        })()
+      : [];
+    return arr.map((item: any) => {
+      const qty = Math.max(1, Number(item.quantity || item.qty || 1));
+      const unitPrice = Number(item.unitPrice ?? item.unit_price ?? item.price ?? 0);
+      const unitCost = Number(item.unitCost ?? item.unit_cost ?? item.costPrice ?? item.cost_price ?? 0);
+      const total = Number(item.total ?? item.total_price ?? (unitPrice * qty));
+      return {
+        id: String(item.id || `poi-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`),
+        partId: item.partId || item.part_id ? String(item.partId || item.part_id) : undefined,
+        code: String(item.code || item.sku || 'AVULSO'),
+        description: String(item.description || item.name || 'Peça'),
+        quantity: qty,
+        unitCost,
+        unitPrice,
+        total,
+        status: item.status || 'aguardando',
+      };
+    });
+  });
+
+  const [services, setServices] = useState<OrderServiceItem[]>(() => {
+    const raw = order?.services;
+    const arr = Array.isArray(raw)
+      ? raw
+      : typeof raw === 'string'
+      ? (() => {
+          try {
+            const s = JSON.parse(raw);
+            return Array.isArray(s) ? s : [];
+          } catch {
+            return [];
+          }
+        })()
+      : [];
+    return arr.map((item: any) => {
+      const price = Number(item.price ?? item.standardPrice ?? item.standard_price ?? 0);
+      const commissionRate = Number(item.commissionRate ?? item.commission_rate ?? 15);
+      const commissionValue = Number(item.commissionValue ?? item.commission_value ?? ((price * commissionRate) / 100));
+      return {
+        id: String(item.id || `os-svc-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`),
+        serviceId: item.serviceId || item.service_id ? String(item.serviceId || item.service_id) : undefined,
+        description: String(item.description || item.name || 'Serviço'),
+        mechanicId: String(item.mechanicId || item.mechanic_id || ''),
+        price,
+        commissionRate,
+        commissionValue,
+        completed: Boolean(item.completed),
+        completedAt: item.completedAt || item.completed_at ? String(item.completedAt || item.completed_at) : undefined,
+        completedBy: item.completedBy || item.completed_by ? String(item.completedBy || item.completed_by) : undefined,
+      };
+    });
+  });
   const [discount, setDiscount] = useState<number>(order?.discount || 0);
 
   // Pagamento
@@ -496,7 +559,10 @@ export const OrderModal: React.FC<OrderModalProps> = ({
   };
 
   // Cálculos Automáticos em Tempo Real
-  const partsTotal = partsSupplyMode === 'cliente_todas' ? 0 : parts.reduce((acc, p) => acc + p.total, 0);
+  const partsTotal =
+    partsSupplyMode === 'cliente_todas'
+      ? 0
+      : parts.reduce((acc, p) => acc + (Number(p.total) || (Number(p.unitPrice || 0) * Number(p.quantity || 1))), 0);
   const sumServices = services.reduce((acc, s) => acc + s.price, 0);
   const servicesTotal =
     customServicesTotal !== null && customServicesTotal > 0 && sumServices === 0
@@ -1314,6 +1380,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
             >
               <Wrench size={16} />
               <span>2. Serviços & Peças</span>
+              <b>R$ {formatCurrency(grossTotal)}</b>
             </button>
             <button
               type="button"
@@ -1837,8 +1904,8 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                       {parts.map((item) => {
                         const stockItem = availableParts.find((p) => p.id === item.partId || p.code === item.code);
                         return (
-                          <div className="line-item" key={item.id}>
-                            <div className="flex-1 min-w-0 pr-2">
+                          <div className="line-item flex-wrap sm:flex-nowrap gap-2 py-2.5" key={item.id}>
+                            <div className="flex-1 min-w-[180px] pr-2">
                               <div className="flex items-center gap-2">
                                 <span className="font-semibold text-[#edf2fb] truncate">{item.description}</span>
                                 {stockItem && (
@@ -1857,7 +1924,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                                 Cód: {item.code || 'S/N'} • R$ {formatCurrency(item.unitPrice)} un.
                               </span>
                             </div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 shrink-0">
                               <div className="flex items-center bg-[#19263b] rounded border border-[#2b3d5b]">
                                 <button
                                   type="button"
@@ -1875,8 +1942,8 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                                   +
                                 </button>
                               </div>
-                              <b className="text-xs font-bold text-[#ffab00] w-20 text-right">
-                                R$ {formatCurrency(item.total)}
+                              <b className="text-xs font-bold text-[#ffab00] min-w-[70px] text-right font-mono">
+                                R$ {formatCurrency(item.total || (item.unitPrice * item.quantity))}
                               </b>
                               <button
                                 type="button"

@@ -140,7 +140,39 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
   const WORKSHOP_PIX_INFO = getWorkshopPixData();
 
   // Estado local da O.S. para edição rápida
-  const [order, setOrder] = useState<ServiceOrder>(initialOrder);
+  const [order, setOrder] = useState<ServiceOrder>(() => {
+    const rawParts = Array.isArray(initialOrder?.parts)
+      ? initialOrder.parts
+      : typeof initialOrder?.parts === 'string'
+      ? (() => {
+          try {
+            const p = JSON.parse(initialOrder.parts);
+            return Array.isArray(p) ? p : [];
+          } catch {
+            return [];
+          }
+        })()
+      : [];
+
+    const rawServices = Array.isArray(initialOrder?.services)
+      ? initialOrder.services
+      : typeof initialOrder?.services === 'string'
+      ? (() => {
+          try {
+            const s = JSON.parse(initialOrder.services);
+            return Array.isArray(s) ? s : [];
+          } catch {
+            return [];
+          }
+        })()
+      : [];
+
+    return {
+      ...initialOrder,
+      parts: rawParts,
+      services: rawServices,
+    };
+  });
   
   // Estado para formulário de adicionar peça rápida / achado extra
   const [showAddPartForm, setShowAddPartForm] = useState(false);
@@ -971,9 +1003,13 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                                     {p.description}
                                   </span>
                                 </div>
-                                <span className="text-[10px] text-slate-500 font-mono">
-                                  Código: {p.code || 'N/A'}
-                                </span>
+                                <div className="flex items-center gap-2 text-[10px] text-slate-500 font-mono mt-0.5">
+                                  <span>Código: {p.code || 'N/A'}</span>
+                                  <span>•</span>
+                                  <span className="font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded border border-amber-200">
+                                    R$ {((p.total || (Number(p.unitPrice || 0) * Number(p.quantity || 1))) || 0).toFixed(2)}
+                                  </span>
+                                </div>
                               </div>
 
                               {/* Botão de Toggle do Status da Peça */}
@@ -1135,12 +1171,22 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                       </span>
                     </h4>
                     <div className="bg-slate-50 rounded-lg p-3 border border-slate-200 space-y-2 max-h-44 overflow-y-auto">
-                      {order.parts.map((p) => (
-                        <div key={p.id} className="text-xs text-slate-800 flex items-center gap-2 py-0.5">
-                          <span className="text-emerald-600 font-black">•</span>
-                          <span className="font-bold">{p.quantity}x {p.description}</span>
-                        </div>
-                      ))}
+                      {order.parts.map((p) => {
+                        const partVal = typeof p.total === 'number' && p.total > 0
+                          ? p.total
+                          : (Number(p.unitPrice || 0) * Number(p.quantity || 1));
+                        return (
+                          <div key={p.id} className="text-xs text-slate-800 flex items-center justify-between py-0.5">
+                            <div className="flex items-center gap-2">
+                              <span className="text-emerald-600 font-black">•</span>
+                              <span className="font-bold">{p.quantity}x {p.description}</span>
+                            </div>
+                            <span className="font-mono font-bold text-slate-700 text-[11px] bg-slate-200/60 px-1.5 py-0.2 rounded">
+                              R$ {partVal.toFixed(2)}
+                            </span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
@@ -1448,19 +1494,30 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                     </div>
                   ))}
 
-                  {order.parts.map((p) => (
-                    <div key={p.id} className="p-2.5 flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-2">
-                        <span className="px-1.5 py-0.5 bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold rounded">
-                          Peça ({p.quantity}x)
-                        </span>
-                        <span className="font-bold text-slate-900">{p.description}</span>
-                      </div>
-                      <span className="font-mono font-bold text-slate-900">
-                        R$ {p.total.toFixed(2)}
-                      </span>
+                  {order.parts.length === 0 ? (
+                    <div className="p-2.5 text-xs text-slate-400 italic">
+                      Nenhuma peça cadastrada nesta O.S.
                     </div>
-                  ))}
+                  ) : (
+                    order.parts.map((p) => {
+                      const partVal = typeof p.total === 'number' && p.total > 0
+                        ? p.total
+                        : (Number(p.unitPrice || 0) * Number(p.quantity || 1));
+                      return (
+                        <div key={p.id} className="p-2.5 flex items-center justify-between text-xs">
+                          <div className="flex items-center gap-2">
+                            <span className="px-1.5 py-0.5 bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold rounded">
+                              Peça ({p.quantity}x)
+                            </span>
+                            <span className="font-bold text-slate-900">{p.description}</span>
+                          </div>
+                          <span className="font-mono font-bold text-slate-900">
+                            R$ {partVal.toFixed(2)}
+                          </span>
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
 
                 {/* Total do Orçamento em Evidência */}

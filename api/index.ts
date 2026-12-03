@@ -330,7 +330,89 @@ function mapPurchaseRow(
   };
 }
 
+function parseJsonArray<T = unknown>(val: unknown): T[] {
+  if (Array.isArray(val)) return val as T[];
+  if (typeof val === 'string' && val.trim().length > 0) {
+    try {
+      const parsed = JSON.parse(val);
+      if (Array.isArray(parsed)) return parsed as T[];
+      if (typeof parsed === 'string') {
+        const doubleParsed = JSON.parse(parsed);
+        if (Array.isArray(doubleParsed)) return doubleParsed as T[];
+      }
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+function parseJsonObject<T = Record<string, unknown>>(val: unknown, fallback: T): T {
+  if (val && typeof val === 'object' && !Array.isArray(val)) return val as T;
+  if (typeof val === 'string' && val.trim().length > 0) {
+    try {
+      const parsed = JSON.parse(val);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as T;
+    } catch {
+      return fallback;
+    }
+  }
+  return fallback;
+}
+
+function normalizeOrderPart(p: Record<string, unknown>) {
+  const quantity = Math.max(1, toNumber(p.quantity || p.qty, 1));
+  const unitPrice = toNumber(p.unitPrice ?? p.unit_price ?? p.price, 0);
+  const unitCost = toNumber(p.unitCost ?? p.unit_cost ?? p.costPrice ?? p.cost_price, 0);
+  const total = toNumber(p.total ?? p.total_price, unitPrice * quantity);
+
+  return {
+    id: toString(p.id, `poi-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`),
+    partId: emptyToNull(p.partId || p.part_id) || undefined,
+    code: toString(p.code || p.sku, 'AVULSO'),
+    description: toString(p.description || p.name, 'Peça'),
+    quantity,
+    unitCost,
+    unitPrice,
+    total,
+    status: toString(p.status, 'aguardando'),
+  };
+}
+
+function normalizeOrderService(s: Record<string, unknown>) {
+  const price = toNumber(s.price ?? s.standardPrice ?? s.standard_price, 0);
+  const commissionRate = toNumber(s.commissionRate ?? s.commission_rate, 15);
+  const commissionValue = toNumber(s.commissionValue ?? s.commission_value, (price * commissionRate) / 100);
+
+  return {
+    id: toString(s.id, `os-svc-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`),
+    serviceId: emptyToNull(s.serviceId || s.service_id) || undefined,
+    description: toString(s.description || s.name, 'Serviço'),
+    mechanicId: toString(s.mechanicId || s.mechanic_id, ''),
+    price,
+    commissionRate,
+    commissionValue,
+    completed: Boolean(s.completed),
+    completedAt: emptyToNull(s.completedAt || s.completed_at) || undefined,
+    completedBy: emptyToNull(s.completedBy || s.completed_by) || undefined,
+  };
+}
+
 function mapOrderRow(row: Record<string, unknown>) {
+  const rawParts = parseJsonArray<Record<string, unknown>>(row.parts);
+  const rawServices = parseJsonArray<Record<string, unknown>>(row.services);
+  const parts = rawParts.map(normalizeOrderPart);
+  const services = rawServices.map(normalizeOrderService);
+
+  const partsSum = parts.reduce((acc, p) => acc + p.total, 0);
+  const servicesSum = services.reduce((acc, s) => acc + s.price, 0);
+
+  const partsTotal = row.parts_total != null ? toNumber(row.parts_total, partsSum) : partsSum;
+  const servicesTotal = row.services_total != null ? toNumber(row.services_total, servicesSum) : servicesSum;
+  const grossTotal = row.gross_total != null ? toNumber(row.gross_total, partsTotal + servicesTotal) : (partsTotal + servicesTotal);
+  const discount = toNumber(row.discount, 0);
+  const netTotal = row.net_total != null ? toNumber(row.net_total, Math.max(0, grossTotal - discount)) : Math.max(0, grossTotal - discount);
+
   return {
     id: String(row.id),
     orderNumber: String(row.order_number),
@@ -341,23 +423,23 @@ function mapOrderRow(row: Record<string, unknown>) {
     complaintDescription: String(row.complaint_description || ''),
     technicalDiagnostic: row.technical_diagnostic ? String(row.technical_diagnostic) : undefined,
     mechanicNotes: row.mechanic_notes ? String(row.mechanic_notes) : undefined,
-    exitInspection: row.exit_inspection || undefined,
+    exitInspection: parseJsonObject(row.exit_inspection, undefined),
     deliveryWhatsappSentAt: row.delivery_whatsapp_sent_at ? String(row.delivery_whatsapp_sent_at) : undefined,
     releasedAt: row.released_at ? String(row.released_at) : undefined,
-    checklist: row.checklist || {},
-    parts: Array.isArray(row.parts) ? row.parts : [],
-    services: Array.isArray(row.services) ? row.services : [],
+    checklist: parseJsonObject(row.checklist, {}),
+    parts,
+    services,
     partsSupplyMode: row.parts_supply_mode ? String(row.parts_supply_mode) : undefined,
     clientProvidedPartsNotes: row.client_provided_parts_notes ? String(row.client_provided_parts_notes) : undefined,
-    partsTotal: Number(row.parts_total || 0),
-    servicesTotal: Number(row.services_total || 0),
-    grossTotal: Number(row.gross_total || 0),
-    discount: Number(row.discount || 0),
-    netTotal: Number(row.net_total || 0),
-    partsCostTotal: Number(row.parts_cost_total || 0),
-    mechanicsCommissionTotal: Number(row.mechanics_commission_total || 0),
-    netProfit: Number(row.net_profit || 0),
-    profitMarginPercent: Number(row.profit_margin_percent || 0),
+    partsTotal,
+    servicesTotal,
+    grossTotal,
+    discount,
+    netTotal,
+    partsCostTotal: toNumber(row.parts_cost_total, parts.reduce((acc, p) => acc + (p.unitCost * p.quantity), 0)),
+    mechanicsCommissionTotal: toNumber(row.mechanics_commission_total, services.reduce((acc, s) => acc + s.commissionValue, 0)),
+    netProfit: toNumber(row.net_profit, netTotal - parts.reduce((acc, p) => acc + (p.unitCost * p.quantity), 0) - services.reduce((acc, s) => acc + s.commissionValue, 0)),
+    profitMarginPercent: toNumber(row.profit_margin_percent, 0),
     paymentMethod: row.payment_method ? String(row.payment_method) : undefined,
     installments: row.installments != null ? Number(row.installments) : undefined,
     isPaid: Boolean(row.is_paid),
@@ -951,6 +1033,20 @@ export function createApiRouter(): Router {
       return;
     }
 
+    const rawParts = parseJsonArray<Record<string, unknown>>(o.parts);
+    const rawServices = parseJsonArray<Record<string, unknown>>(o.services);
+    const parts = rawParts.map(normalizeOrderPart);
+    const services = rawServices.map(normalizeOrderService);
+
+    const partsSum = parts.reduce((acc, p) => acc + p.total, 0);
+    const servicesSum = services.reduce((acc, s) => acc + s.price, 0);
+
+    const partsTotal = o.partsTotal != null ? toNumber(o.partsTotal, partsSum) : partsSum;
+    const servicesTotal = o.servicesTotal != null ? toNumber(o.servicesTotal, servicesSum) : servicesSum;
+    const grossTotal = o.grossTotal != null ? toNumber(o.grossTotal, partsTotal + servicesTotal) : (partsTotal + servicesTotal);
+    const discount = toNumber(o.discount, 0);
+    const netTotal = o.netTotal != null ? toNumber(o.netTotal, Math.max(0, grossTotal - discount)) : Math.max(0, grossTotal - discount);
+
     const { error } = await supabase.from('service_orders').upsert(
       {
         id: toString(o.id),
@@ -963,22 +1059,22 @@ export function createApiRouter(): Router {
         complaint_description: toString(o.complaintDescription),
         technical_diagnostic: emptyToNull(o.technicalDiagnostic),
         mechanic_notes: emptyToNull(o.mechanicNotes),
-        exit_inspection: o.exitInspection || null,
+        exit_inspection: o.exitInspection ? parseJsonObject(o.exitInspection, null) : null,
         delivery_whatsapp_sent_at: emptyToNull(o.deliveryWhatsappSentAt),
         released_at: emptyToNull(o.releasedAt),
-        checklist: o.checklist || {},
-        parts: Array.isArray(o.parts) ? o.parts : [],
-        services: Array.isArray(o.services) ? o.services : [],
+        checklist: parseJsonObject(o.checklist, {}),
+        parts,
+        services,
         parts_supply_mode: emptyToNull(o.partsSupplyMode),
         client_provided_parts_notes: emptyToNull(o.clientProvidedPartsNotes),
-        parts_total: toNumber(o.partsTotal),
-        services_total: toNumber(o.servicesTotal),
-        gross_total: toNumber(o.grossTotal),
-        discount: toNumber(o.discount),
-        net_total: toNumber(o.netTotal),
-        parts_cost_total: toNumber(o.partsCostTotal),
-        mechanics_commission_total: toNumber(o.mechanicsCommissionTotal),
-        net_profit: toNumber(o.netProfit),
+        parts_total: partsTotal,
+        services_total: servicesTotal,
+        gross_total: grossTotal,
+        discount,
+        net_total: netTotal,
+        parts_cost_total: toNumber(o.partsCostTotal, parts.reduce((acc, p) => acc + (p.unitCost * p.quantity), 0)),
+        mechanics_commission_total: toNumber(o.mechanicsCommissionTotal, services.reduce((acc, s) => acc + s.commissionValue, 0)),
+        net_profit: toNumber(o.netProfit, netTotal - parts.reduce((acc, p) => acc + (p.unitCost * p.quantity), 0) - services.reduce((acc, s) => acc + s.commissionValue, 0)),
         profit_margin_percent: toNumber(o.profitMarginPercent),
         payment_method: emptyToNull(o.paymentMethod),
         installments: o.installments != null ? Math.round(toNumber(o.installments)) : null,

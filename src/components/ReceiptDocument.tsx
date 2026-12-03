@@ -241,8 +241,8 @@ export const ReceiptDocument = forwardRef<HTMLDivElement, ReceiptDocumentProps>(
                     </td>
                     <td className="py-1.5 px-3 text-center text-slate-500">Peça</td>
                     <td className="py-1.5 px-3 text-center">{p.quantity}</td>
-                    <td className="py-1.5 px-3 text-right font-mono">R$ {p.unitPrice.toFixed(2)}</td>
-                    <td className="py-1.5 px-3 text-right font-mono font-bold">R$ {p.total.toFixed(2)}</td>
+                    <td className="py-1.5 px-3 text-right font-mono">R$ {(Number(p.unitPrice) || 0).toFixed(2)}</td>
+                    <td className="py-1.5 px-3 text-right font-mono font-bold">R$ {(Number(p.total) || (Number(p.unitPrice || 0) * Number(p.quantity || 1))).toFixed(2)}</td>
                   </tr>
                 ))
               ) : order.partsSupplyMode !== 'cliente_todas' ? (
