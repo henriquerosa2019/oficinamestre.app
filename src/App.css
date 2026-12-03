@@ -253,6 +253,7 @@
 .ux-reference .save-os-button,
 .ux-reference .print-button { border-color: var(--ux-border); background: #fff; color: var(--ux-ink); }
 .ux-reference .primary-button { background: var(--ux-primary); color: var(--ux-primary-ink); box-shadow: none; }
+.ux-reference .step-itens .primary-button { background: var(--ux-accent); color: #fff; }
 .ux-reference .budget-send-button,
 .ux-reference .add-button { background: var(--ux-accent); color: #fff; box-shadow: 0 5px 14px #f45b0b26; }
 .ux-reference .mobile-plate-label { display: none; }
@@ -336,11 +337,13 @@
   .ux-reference .footer-actions:has(.print-button) .budget-send-button svg { display: none; }
   .ux-reference .step-itens .footer-left { display: flex !important; flex: 0 0 auto; }
   .ux-reference .step-itens .footer-left .back-button { display: flex; min-height: 48px; padding: 8px 10px; }
-  .ux-reference .bottom-bar:has(.save-os-button) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-height: 136px; }
+  .ux-reference .bottom-bar:has(.save-os-button) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-height: 128px; }
   .ux-reference .bottom-bar:has(.save-os-button) .footer-left { display: contents !important; }
-  .ux-reference .bottom-bar:has(.save-os-button) .back-button { display: flex !important; grid-column: 1; grid-row: 1; justify-content: center; min-height: 40px; }
-  .ux-reference .bottom-bar:has(.save-os-button) .save-os-button { grid-column: 2; grid-row: 1; width: 100%; min-height: 40px; font-size: 12px; }
-  .ux-reference .bottom-bar:has(.save-os-button) .footer-actions { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: 1fr 1fr; }
+  .ux-reference .bottom-bar:has(.save-os-button) .back-button { display: flex !important; grid-column: 1; grid-row: 1; justify-content: center; min-height: 44px; }
+  .ux-reference .bottom-bar:has(.save-os-button) .save-os-button { grid-column: 2; grid-row: 1; width: 100%; min-height: 44px; font-size: 13px; }
+  .ux-reference .bottom-bar:has(.save-os-button) .footer-actions { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: 1fr; }
+  .ux-reference .bottom-bar:has(.save-os-button) .footer-actions:has(.print-button) { grid-template-columns: 1fr 1fr; }
+  .ux-reference .step-itens .primary-button { background: var(--ux-accent); color: #fff; min-height: 54px; }
   .ux-reference .mobile-save-label { display: inline; }
   .ux-reference .desktop-save-label { display: none; }
   .ux-reference .desktop-continue-label { display: none; }

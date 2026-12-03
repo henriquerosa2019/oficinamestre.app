@@ -1997,24 +1997,6 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                     </span>
                     <span>Queixa: {complaintDescription || 'Não informada'}</span>
                   </div>
-                  <p>
-                    {discount > 0 
-                      ? `Desconto comercial de R$ ${formatCurrency(discount)} aplicado.`
-                      : 'Sem desconto comercial aplicado. O subtotal bruto corresponde ao total da O.S.'}
-                  </p>
-                  <button
-                    type="button"
-                    className="discount-link"
-                    onClick={() => {
-                      if (discount > 0) setDiscount(0);
-                      else {
-                        const val = prompt('Digite o valor do desconto (R$):', '25');
-                        if (val) setDiscount(Number(val.replace(',', '.')) || 0);
-                      }
-                    }}
-                  >
-                    {discount > 0 ? `Remover desconto (-R$ ${formatCurrency(discount)})` : '+ Aplicar Desconto'}
-                  </button>
                 </div>
 
                 {/* SERVICE PANEL */}
@@ -2027,40 +2009,27 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                     <strong>Subtotal: R$ {formatCurrency(servicesTotal)}</strong>
                   </div>
 
-                  <p className="section-label">
-                    <Sparkles size={14} /> Combos Rápidos & Serviços Pré-Cadastrados (1 Clique):
-                  </p>
-                  <div className="quick-list">
-                    {DEFAULT_QUICK_SERVICES.map((item) => (
-                      <button
-                        key={item.name}
-                        type="button"
-                        onClick={() => handleAddService(undefined, item.name, item.value)}
+                  {availableServices.length > 0 && (
+                    <label className="catalog-select">
+                      <span>▤ &nbsp;Escolher do Catálogo de Serviços ({availableServices.length} cadastrados)...</span>
+                      <select
+                        aria-label="Catálogo de serviços"
+                        value=""
+                        onChange={(e) => {
+                          const s = availableServices.find((x) => x.id === e.target.value);
+                          if (s) handleAddService(s.id);
+                        }}
                       >
-                        <Plus size={13} /> {item.name} <b>R$ {formatCurrency(item.value)}</b>
-                      </button>
-                    ))}
-                  </div>
-
-                  <label className="catalog-select">
-                    <span>▤ &nbsp;Escolher do Catálogo Completo de Serviços da Oficina ({availableServices.length} cadastrados)...</span>
-                    <select
-                      aria-label="Catálogo de serviços"
-                      value=""
-                      onChange={(e) => {
-                        const s = availableServices.find((x) => x.id === e.target.value);
-                        if (s) handleAddService(s.id);
-                      }}
-                    >
-                      <option value="" disabled></option>
-                      {availableServices.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name} - R$ {formatCurrency(s.standardPrice)}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown size={15} />
-                  </label>
+                        <option value="" disabled></option>
+                        {availableServices.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name} - R$ {formatCurrency(s.standardPrice)}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown size={15} />
+                    </label>
+                  )}
 
                   <div className="add-row">
                     <div className="search-field">
@@ -2085,6 +2054,14 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                         inputMode="decimal"
                         value={servicePriceInput}
                         onChange={(e) => setServicePriceInput(e.target.value.replace(/[^\d,.]/g, ''))}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && serviceSearch.trim()) {
+                            e.preventDefault();
+                            handleAddService();
+                            setServiceSearch('');
+                            setServicePriceInput('');
+                          }
+                        }}
                         placeholder="Valor"
                       />
                     </label>
@@ -2111,8 +2088,8 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                       {services.map((item) => (
                         <div className="line-item" key={item.id}>
                           <div className="flex-1 min-w-0 pr-2">
-                            <span className="font-semibold text-[#edf2fb] block truncate">{item.description}</span>
-                            <span className="text-[11px] text-[#7284a1]">
+                            <span className="font-semibold text-[#17191d] block truncate">{item.description}</span>
+                            <span className="text-[11px] text-[#687d91]">
                               Mecânico: {mechanics.find((m) => m.id === (item.mechanicId || mechanicId))?.name || 'Geral'}
                             </span>
                           </div>
@@ -2128,7 +2105,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                               type="button"
                               onClick={() => handleRemoveService(item.id)}
                               aria-label={`Remover ${item.description}`}
-                              className="text-red-400 hover:text-red-300 p-1"
+                              className="text-red-500 hover:text-red-400 p-1"
                             >
                               <X size={14} />
                             </button>
@@ -2142,7 +2119,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                   <label className="labor-total">
                     <span>
                       <b>TOTAL DA MÃO DE OBRA (SERVIÇOS):</b>
-                      <small>Digite o valor total de mão de obra para criar o pacote de serviços.</small>
+                      <small>Soma automática dos serviços ou digite um valor fechado.</small>
                     </span>
                     <div>
                       <b>R$</b>
@@ -2169,52 +2146,29 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                     <strong>Subtotal: R$ {formatCurrency(partsTotal)}</strong>
                   </div>
 
-                  {/* MODO DE FORNECIMENTO DE PEÇAS */}
-                  <div className="mb-3 flex items-center justify-between p-2.5 rounded-lg bg-[#11192e] border border-[#1e2b43] flex-wrap gap-2">
-                    <span className="text-xs font-bold text-[#8a9bb5]">Quem fornece as peças?</span>
-                    <div className="flex items-center gap-1.5">
-                      {[
-                        { id: 'oficina' as PartsSupplyMode, label: 'Oficina Fornece' },
-                        { id: 'cliente_todas' as PartsSupplyMode, label: 'Cliente Forneceu' },
-                        { id: 'cliente_parcial' as PartsSupplyMode, label: 'Misto' },
-                      ].map((m) => (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => setPartsSupplyMode(m.id)}
-                          className={`text-xs px-2.5 py-1 rounded-md font-semibold transition-all ${
-                            partsSupplyMode === m.id
-                              ? 'bg-[#ffab00] text-slate-950 font-bold shadow-sm'
-                              : 'bg-[#19243a] text-[#8a9bb5] hover:text-white border border-[#2b3d5b]'
-                          }`}
-                        >
-                          {m.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
 
-                  <p className="section-label">Adicione peças utilizadas no reparo.</p>
 
-                  <label className="catalog-select mb-3">
-                    <span>▤ &nbsp;Buscar no Estoque ({availableParts.length} itens)...</span>
-                    <select
-                      aria-label="Catálogo de peças"
-                      value=""
-                      onChange={(e) => {
-                        const p = availableParts.find((part) => part.id === e.target.value);
-                        if (p) handleAddPart(p.id);
-                      }}
-                    >
-                      <option value="" disabled></option>
-                      {availableParts.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.code} - {p.description} (Estoque: {p.currentStock}) - R$ {formatCurrency(p.sellPrice)}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown size={15} />
-                  </label>
+                  {availableParts.length > 0 && (
+                    <label className="catalog-select mb-3">
+                      <span>▤ &nbsp;Buscar no Estoque ({availableParts.length} itens)...</span>
+                      <select
+                        aria-label="Catálogo de peças"
+                        value=""
+                        onChange={(e) => {
+                          const p = availableParts.find((part) => part.id === e.target.value);
+                          if (p) handleAddPart(p.id);
+                        }}
+                      >
+                        <option value="" disabled></option>
+                        {availableParts.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.code} - {p.description} (Estoque: {p.currentStock}) - R$ {formatCurrency(p.sellPrice)}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown size={15} />
+                    </label>
+                  )}
 
                   <div className="add-row">
                     <div className="search-field">
@@ -2372,6 +2326,50 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                       })}
                     </div>
                   )}
+
+                  {/* DESCONTO COMERCIAL NO FINAL DA TELA COM CAMPO DE VALOR */}
+                  <div className="mt-4 pt-3 border-t border-[#1b2940] flex items-center justify-between gap-3 flex-wrap">
+                    <span className="text-xs text-[#91a1b9] font-medium">
+                      {discount > 0 
+                        ? `Desconto comercial aplicado: -R$ ${formatCurrency(discount)}`
+                        : 'Deseja conceder um desconto comercial no total da O.S.?'}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {discount > 0 ? (
+                        <>
+                          <div className="flex items-center gap-1.5 bg-[#19263b] border border-[#32415a] rounded-lg px-2.5 py-1">
+                            <span className="text-xs font-bold text-amber-400">R$</span>
+                            <input
+                              type="number"
+                              step="1"
+                              min="0"
+                              inputMode="decimal"
+                              value={discount}
+                              onChange={(e) => setDiscount(Math.max(0, Number(e.target.value) || 0))}
+                              className="w-20 bg-transparent text-xs font-bold text-white outline-none font-mono text-right"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            className="px-3 py-1.5 rounded-lg bg-red-950/60 hover:bg-red-900/80 text-red-300 border border-red-800 text-xs font-bold transition-colors"
+                            onClick={() => setDiscount(0)}
+                          >
+                            Remover
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="px-3.5 py-1.5 rounded-lg bg-[#19263b] hover:bg-[#20304a] text-amber-400 border border-[#32415a] text-xs font-bold transition-colors flex items-center gap-1.5 shadow-sm"
+                          onClick={() => {
+                            setDiscount(25);
+                          }}
+                        >
+                          + Aplicar Desconto
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </>
             )}
