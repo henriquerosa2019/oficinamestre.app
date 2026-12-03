@@ -2,6 +2,13 @@ import { ServiceOrder, Client, Vehicle, OrderStatus } from '../types';
 import { getOrderWarranty, formatBrDate } from '../utils/warranty';
 import { StorageService } from './storage';
 
+const formatWhatsAppBoldUnderline = (text: string): string => {
+  const underlined = Array.from(text)
+    .map((ch) => (/\s/.test(ch) ? ch : `${ch}\u0332`))
+    .join('');
+  return `*${underlined}*`;
+};
+
 export const WhatsAppService = {
   getProfile() {
     try {
@@ -49,6 +56,10 @@ ${partsList}
       ? order.services.map((s) => `  • ${s.description} (R$ ${s.price.toFixed(2)})`).join('\n')
       : '  (Nenhum serviço adicional)';
 
+    const saveContactNotice = formatWhatsAppBoldUnderline(
+      'Salve o WhatsApp da Oficina do Rico ((21) 96463-2820) na sua agenda para acompanhar o andamento da sua O.S.'
+    );
+
     const message = `🔧 *ORÇAMENTO TÉCNICO - OFICINA DO RICO*
 -----------------------------------
 Olá *${clientFirstName}*, tudo bem? Aqui é o *Rico da Oficina do Rico*!
@@ -70,7 +81,7 @@ ${order.discount > 0 ? `💰 *Desconto Aplicado:* - R$ ${order.discount.toFixed(
 -----------------------------------
 👉 Para autorizar o início dos trabalhos, responda com *"AUTORIZADO"* aqui pelo WhatsApp!
 
-📲 *Atenção:* Salve o WhatsApp da Oficina do Rico ((21) 96463-2820) na sua agenda para acompanhar o andamento da sua O.S., acionar a Garantia Legal e receber avisos sobre revisões preventivas.`;
+📲 *Atenção:* ${saveContactNotice}, acionar a Garantia Legal e receber avisos sobre revisões preventivas.`;
 
     return message;
   },
