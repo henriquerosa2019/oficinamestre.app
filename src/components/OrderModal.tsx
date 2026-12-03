@@ -1231,6 +1231,12 @@ export const OrderModal: React.FC<OrderModalProps> = ({
     );
   };
 
+  const handleUpdatePartDescription = (id: string, newDescription: string) => {
+    setParts((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, description: newDescription } : p))
+    );
+  };
+
   const handleApplyTotalParts = (val: string) => {
     const newTotal = parseFloat(val.replace(',', '.'));
     if (isNaN(newTotal) || newTotal < 0) return;
@@ -2253,10 +2259,21 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                           <div className="line-item flex-wrap sm:flex-nowrap gap-2 py-2.5" key={item.id}>
                             <div className="flex-1 min-w-[160px] pr-2">
                               <div className="flex items-center gap-2">
-                                <span className="font-semibold text-[#edf2fb] truncate">{item.description}</span>
+                                {!isReadOnly ? (
+                                  <input
+                                    type="text"
+                                    value={item.description}
+                                    onChange={(e) => handleUpdatePartDescription(item.id, e.target.value)}
+                                    aria-label={`Descrição da peça ${item.description}`}
+                                    placeholder="Descrição da peça"
+                                    className="w-full bg-transparent border border-transparent hover:border-[#cbd5e1] focus:border-[#f45b0b] focus:bg-white text-[#17191d] font-semibold rounded px-1.5 py-0.5 text-xs sm:text-sm outline-none"
+                                  />
+                                ) : (
+                                  <span className="font-semibold text-[#edf2fb] truncate">{item.description}</span>
+                                )}
                                 {stockItem && (
                                   <span
-                                    className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${
+                                    className={`text-[10px] px-1.5 py-0.5 rounded font-mono shrink-0 ${
                                       stockItem.currentStock <= 0
                                         ? 'bg-red-950/80 text-red-400 border border-red-700'
                                         : 'bg-[#19243a] text-slate-400'
@@ -2274,16 +2291,28 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                               <div className="flex items-center bg-[#19263b] rounded border border-[#2b3d5b]">
                                 <button
                                   type="button"
+                                  disabled={isReadOnly}
                                   onClick={() => handleUpdatePartQty(item.id, Math.max(1, item.quantity - 1))}
-                                  className="px-2 py-1 text-slate-400 hover:text-white"
+                                  className="px-2 py-1 text-slate-300 hover:text-white disabled:opacity-40"
                                 >
                                   -
                                 </button>
-                                <span className="px-2 text-xs font-bold text-white font-mono">{item.quantity}</span>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  inputMode="numeric"
+                                  disabled={isReadOnly}
+                                  aria-label={`Quantidade de ${item.description}`}
+                                  value={item.quantity}
+                                  onFocus={(e) => e.target.select()}
+                                  onChange={(e) => handleUpdatePartQty(item.id, Math.max(1, parseInt(e.target.value, 10) || 1))}
+                                  className="service-price-input w-10 bg-[#19263b] text-center text-xs font-bold text-white font-mono outline-none"
+                                />
                                 <button
                                   type="button"
+                                  disabled={isReadOnly}
                                   onClick={() => handleUpdatePartQty(item.id, item.quantity + 1)}
-                                  className="px-2 py-1 text-slate-400 hover:text-white"
+                                  className="px-2 py-1 text-slate-300 hover:text-white disabled:opacity-40"
                                 >
                                   +
                                 </button>
@@ -2298,6 +2327,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                                   step="0.01"
                                   min="0"
                                   inputMode="decimal"
+                                  disabled={isReadOnly}
                                   aria-label={`Valor unitário de ${item.description}`}
                                   value={item.unitPrice}
                                   onFocus={(e) => e.target.select()}
@@ -2308,14 +2338,17 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                               <b className="text-xs font-bold text-[#ffab00] min-w-[70px] text-right font-mono">
                                 R$ {formatCurrency(item.total || (item.unitPrice * item.quantity))}
                               </b>
-                              <button
-                                type="button"
-                                onClick={() => handleRemovePart(item.id)}
-                                aria-label={`Remover ${item.description}`}
-                                className="text-red-400 hover:text-red-300 p-1"
-                              >
-                                <X size={14} />
-                              </button>
+                              {!isReadOnly && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemovePart(item.id)}
+                                  aria-label={`Remover ${item.description}`}
+                                  title="Excluir peça"
+                                  className="text-red-500 hover:text-red-400 p-1"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              )}
                             </div>
                           </div>
                         );
@@ -2385,9 +2418,78 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                       </div>
                     ))}
                     {parts.map((item, idx) => (
-                      <div className="line-item" key={`part-${item.id || idx}`}>
-                        <span>📦 {item.description} ({item.quantity}x)</span>
-                        <b>R$ {formatCurrency(item.total)}</b>
+                      <div className="line-item flex-wrap sm:flex-nowrap gap-2" key={`part-${item.id || idx}`}>
+                        {!isReadOnly ? (
+                          <>
+                            <div className="flex-1 min-w-[150px] flex items-center gap-1.5">
+                              <small className="shrink-0">📦</small>
+                              <input
+                                type="text"
+                                value={item.description}
+                                onChange={(e) => handleUpdatePartDescription(item.id, e.target.value)}
+                                aria-label={`Descrição da peça ${item.description}`}
+                                className="w-full bg-transparent border border-transparent hover:border-[#cbd5e1] focus:border-[#f45b0b] focus:bg-white text-[#17191d] font-semibold rounded px-1.5 py-0.5 text-xs outline-none"
+                              />
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                              <div className="flex items-center bg-[#19263b] rounded border border-[#2b3d5b]">
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdatePartQty(item.id, Math.max(1, item.quantity - 1))}
+                                  className="px-2 py-0.5 text-slate-300 hover:text-white"
+                                >
+                                  -
+                                </button>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  inputMode="numeric"
+                                  aria-label={`Quantidade de ${item.description}`}
+                                  value={item.quantity}
+                                  onFocus={(e) => e.target.select()}
+                                  onChange={(e) => handleUpdatePartQty(item.id, Math.max(1, parseInt(e.target.value, 10) || 1))}
+                                  className="service-price-input w-9 bg-[#19263b] text-center text-xs font-bold text-white font-mono outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdatePartQty(item.id, item.quantity + 1)}
+                                  className="px-2 py-0.5 text-slate-300 hover:text-white"
+                                >
+                                  +
+                                </button>
+                              </div>
+                              <label className="flex items-center gap-1 bg-[#19263b] border border-[#2b3d5b] rounded px-2 py-0.5">
+                                <small className="text-[10px] font-bold text-slate-300">R$</small>
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  min="0"
+                                  inputMode="decimal"
+                                  aria-label={`Valor unitário de ${item.description}`}
+                                  value={item.unitPrice}
+                                  onFocus={(e) => e.target.select()}
+                                  onChange={(e) => handleUpdatePartUnitPrice(item.id, Number(e.target.value))}
+                                  className="service-price-input w-18 bg-[#19263b] text-right text-xs font-bold text-white outline-none"
+                                />
+                              </label>
+                              <b className="min-w-[68px] text-right">R$ {formatCurrency(item.total)}</b>
+                              <button
+                                type="button"
+                                onClick={() => handleRemovePart(item.id)}
+                                aria-label={`Excluir ${item.description}`}
+                                title="Excluir peça"
+                                className="text-red-500 hover:text-red-400 p-1"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <span>📦 {item.description} ({item.quantity}x)</span>
+                            <b>R$ {formatCurrency(item.total)}</b>
+                          </>
+                        )}
                       </div>
                     ))}
                   </div>

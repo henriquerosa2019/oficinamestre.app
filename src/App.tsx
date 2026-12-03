@@ -354,7 +354,11 @@ export const App: React.FC = () => {
 
   const handleSaveMechanicOrder = (savedOrder: ServiceOrder) => {
     let updatedParts: Part[] | null = null;
-    if (['aprovado', 'em_andamento', 'pronto', 'finalizado'].includes(savedOrder.status)) {
+    const prevMechanicOrder = mechanicOrder || orders.find((o) => o.id === savedOrder.id);
+    if (
+      ['aprovado', 'em_andamento', 'pronto', 'finalizado'].includes(savedOrder.status) &&
+      (!prevMechanicOrder || ['orcamento', 'aguardando_aprovacao'].includes(prevMechanicOrder.status))
+    ) {
       StorageService.deductStockForOrder(savedOrder);
       updatedParts = StorageService.getParts();
       setParts(updatedParts);

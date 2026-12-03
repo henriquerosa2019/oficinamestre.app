@@ -38,6 +38,8 @@ import {
   QrCode,
   ShieldCheck,
   Check,
+  Edit,
+  Trash2,
 } from 'lucide-react';
 import { WhatsAppService } from '../services/whatsapp';
 import { StorageService } from '../services/storage';
@@ -179,6 +181,12 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
   const [extraPartName, setExtraPartName] = useState('');
   const [extraPartQty, setExtraPartQty] = useState(1);
   const [extraPartPrice, setExtraPartPrice] = useState(0);
+
+  // Estado para edição inline de peça existente (Orçamento / Aprovação / Execução)
+  const [editingPartId, setEditingPartId] = useState<string | null>(null);
+  const [editPartDescription, setEditPartDescription] = useState('');
+  const [editPartQty, setEditPartQty] = useState<number>(1);
+  const [editPartUnitPrice, setEditPartUnitPrice] = useState<string>('');
 
   // Estado para formulário de adicionar serviço rápido
   const [showAddServiceForm, setShowAddServiceForm] = useState(false);
@@ -384,6 +392,80 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
     setExtraPartQty(1);
     setExtraPartPrice(0);
     setShowAddPartForm(false);
+  };
+
+  // 4.1 Recalcular totais da O.S. após editar ou excluir peça
+  const recalcOrderWithParts = (updatedParts: OrderPartItem[]): ServiceOrder => {
+    const partsTotal = updatedParts.reduce(
+      (acc, p) => acc + (Number(p.total) || Number(p.unitPrice || 0) * Number(p.quantity || 1)),
+      0
+    );
+    const partsCostTotal = updatedParts.reduce(
+      (acc, p) => acc + Number(p.unitCost || 0) * Number(p.quantity || 1),
+      0
+    );
+    const grossTotal = partsTotal + (Number(order.servicesTotal) || 0);
+    const netTotal = Math.max(0, grossTotal - (Number(order.discount) || 0));
+    const netProfit = netTotal - partsCostTotal - (Number(order.mechanicsCommissionTotal) || 0);
+    const profitMarginPercent = netTotal > 0 ? (netProfit / netTotal) * 100 : 0;
+
+    return {
+      ...order,
+      parts: updatedParts,
+      partsTotal: Math.round(partsTotal * 100) / 100,
+      partsCostTotal: Math.round(partsCostTotal * 100) / 100,
+      grossTotal: Math.round(grossTotal * 100) / 100,
+      netTotal: Math.round(netTotal * 100) / 100,
+      netProfit: Math.round(netProfit * 100) / 100,
+      profitMarginPercent,
+      updatedAt: new Date().toISOString(),
+    };
+  };
+
+  const handleStartEditPart = (part: OrderPartItem) => {
+    setEditingPartId(part.id);
+    setEditPartDescription(part.description);
+    setEditPartQty(Math.max(1, Number(part.quantity) || 1));
+    setEditPartUnitPrice(String(Number(part.unitPrice) || 0));
+  };
+
+  const handleSaveEditedPart = (partId: string) => {
+    const desc = editPartDescription.trim();
+    if (!desc) return;
+    const qty = Math.max(1, Number(editPartQty) || 1);
+    const cleanedPriceStr = editPartUnitPrice.trim().replace(/[^\d.,]/g, '');
+    const parsedPrice = cleanedPriceStr.includes(',')
+      ? parseFloat(cleanedPriceStr.replace(/\./g, '').replace(',', '.'))
+      : parseFloat(cleanedPriceStr);
+    const unitPrice = Math.max(0, isNaN(parsedPrice) ? 0 : parsedPrice);
+    const total = Math.round(unitPrice * qty * 100) / 100;
+
+    const updatedParts = order.parts.map((p) =>
+      p.id === partId
+        ? {
+            ...p,
+            description: desc,
+            quantity: qty,
+            unitPrice,
+            total,
+          }
+        : p
+    );
+
+    const updatedOrder = recalcOrderWithParts(updatedParts);
+    setOrder(updatedOrder);
+    onSaveOrder(updatedOrder);
+    setEditingPartId(null);
+  };
+
+  const handleDeletePartFromWorksheet = (partId: string) => {
+    const updatedParts = order.parts.filter((p) => p.id !== partId);
+    const updatedOrder = recalcOrderWithParts(updatedParts);
+    setOrder(updatedOrder);
+    onSaveOrder(updatedOrder);
+    if (editingPartId === partId) {
+      setEditingPartId(null);
+    }
   };
 
   // 5. Adicionar Serviço Rápido (para orçamento / aprovação)
@@ -1005,42 +1087,130 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                       ) : (
                         order.parts.map((p) => {
                           const isSeparada = p.status === 'separada';
+                          const isEditingThis = editingPartId === p.id;
+                          const unitVal = Number(p.unitPrice) || 0;
+                          const totalVal = p.total || unitVal * (Number(p.quantity) || 1);
                           return (
                             <div
                               key={p.id}
-                              className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between gap-3 shadow-xs"
+                              className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg shadow-xs"
                             >
-                              <div>
-                                <div className="flex items-center gap-2">
-                                  <span className="text-xs font-black text-amber-700 font-mono bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
-                                    {p.quantity}x
-                                  </span>
-                                  <span className="text-xs sm:text-sm font-bold text-slate-900">
-                                    {p.description}
-                                  </span>
+                              {isEditingThis ? (
+                                <div className="space-y-2">
+                                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                                    <input
+                                      type="text"
+                                      value={editPartDescription}
+                                      onChange={(e) => setEditPartDescription(e.target.value)}
+                                      placeholder="Descrição da peça"
+                                      aria-label="Descrição da peça"
+                                      className="sm:col-span-6 w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded text-slate-900 font-semibold"
+                                    />
+                                    <div className="sm:col-span-3 flex items-center gap-1">
+                                      <span className="text-[11px] font-bold text-slate-600">Qtd:</span>
+                                      <input
+                                        type="number"
+                                        min="1"
+                                        inputMode="numeric"
+                                        value={editPartQty}
+                                        onChange={(e) => setEditPartQty(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                                        aria-label="Quantidade"
+                                        className="w-full px-2 py-1.5 text-xs bg-white border border-slate-300 rounded text-slate-900 text-center font-bold"
+                                      />
+                                    </div>
+                                    <div className="sm:col-span-3 flex items-center gap-1">
+                                      <span className="text-[11px] font-bold text-slate-600">R$</span>
+                                      <input
+                                        type="text"
+                                        inputMode="decimal"
+                                        value={editPartUnitPrice}
+                                        onChange={(e) => setEditPartUnitPrice(e.target.value.replace(/[^\d.,]/g, ''))}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') {
+                                            e.preventDefault();
+                                            handleSaveEditedPart(p.id);
+                                          }
+                                        }}
+                                        placeholder="Valor unit."
+                                        aria-label="Valor unitário"
+                                        className="w-full px-2 py-1.5 text-xs bg-white border border-slate-300 rounded text-slate-900 text-right font-bold"
+                                      />
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center justify-end gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingPartId(null)}
+                                      className="px-2.5 py-1 text-xs font-bold text-slate-600 hover:text-slate-900 bg-slate-200 rounded"
+                                    >
+                                      Cancelar
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSaveEditedPart(p.id)}
+                                      className="px-3 py-1 text-xs font-bold bg-amber-500 hover:bg-amber-600 text-black rounded flex items-center gap-1"
+                                    >
+                                      <Check className="w-3.5 h-3.5" /> Salvar
+                                    </button>
+                                  </div>
                                 </div>
-                                <div className="flex items-center gap-2 text-[10px] text-slate-500 font-mono mt-0.5">
-                                  <span>Código: {p.code || 'N/A'}</span>
-                                  <span>•</span>
-                                  <span className="font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded border border-amber-200">
-                                    R$ {((p.total || (Number(p.unitPrice || 0) * Number(p.quantity || 1))) || 0).toFixed(2)}
-                                  </span>
-                                </div>
-                              </div>
+                              ) : (
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-2">
+                                      <span className="text-xs font-black text-amber-700 font-mono bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
+                                        {p.quantity}x
+                                      </span>
+                                      <span className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                                        {p.description}
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-2 text-[10px] text-slate-500 font-mono mt-0.5 flex-wrap">
+                                      <span>Código: {p.code || 'N/A'}</span>
+                                      <span>•</span>
+                                      <span>Unit.: R$ {unitVal.toFixed(2)}</span>
+                                      <span>•</span>
+                                      <span className="font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded border border-amber-200">
+                                        Total: R$ {(totalVal || 0).toFixed(2)}
+                                      </span>
+                                    </div>
+                                  </div>
 
-                              {/* Botão de Toggle do Status da Peça */}
-                              <button
-                                type="button"
-                                onClick={() => handleTogglePartStatus(p.id)}
-                                className={`px-2.5 py-1.5 rounded-lg text-xs font-black transition-all border shrink-0 ${
-                                  isSeparada
-                                    ? 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200'
-                                    : 'bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-200'
-                                }`}
-                                title="Clique para alternar o status da peça"
-                              >
-                                {isSeparada ? '✓ Separada no estoque' : '⏳ Aguardando chegada'}
-                              </button>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    {/* Botão de Toggle do Status da Peça */}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleTogglePartStatus(p.id)}
+                                      className={`px-2.5 py-1.5 rounded-lg text-xs font-black transition-all border shrink-0 ${
+                                        isSeparada
+                                          ? 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200'
+                                          : 'bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-200'
+                                      }`}
+                                      title="Clique para alternar o status da peça"
+                                    >
+                                      {isSeparada ? '✓ Separada no estoque' : '⏳ Aguardando chegada'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleStartEditPart(p)}
+                                      title="Editar peça, quantidade e valor"
+                                      aria-label={`Editar ${p.description}`}
+                                      className="p-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:text-amber-700 hover:border-amber-400 transition-colors"
+                                    >
+                                      <Edit className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeletePartFromWorksheet(p.id)}
+                                      title="Excluir peça"
+                                      aria-label={`Excluir ${p.description}`}
+                                      className="p-1.5 rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700 transition-colors"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
                             </div>
                           );
                         })
@@ -1527,20 +1697,108 @@ export const MechanicWorksheetModal: React.FC<MechanicWorksheetModalProps> = ({
                     </div>
                   ) : (
                     order.parts.map((p) => {
+                      const isEditingThis = editingPartId === p.id;
+                      const unitVal = Number(p.unitPrice || 0);
                       const partVal = typeof p.total === 'number' && p.total > 0
                         ? p.total
-                        : (Number(p.unitPrice || 0) * Number(p.quantity || 1));
+                        : (unitVal * Number(p.quantity || 1));
                       return (
-                        <div key={p.id} className="p-2.5 flex items-center justify-between text-xs">
-                          <div className="flex items-center gap-2">
-                            <span className="px-1.5 py-0.5 bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold rounded">
-                              Peça ({p.quantity}x)
-                            </span>
-                            <span className="font-bold text-slate-900">{p.description}</span>
-                          </div>
-                          <span className="font-mono font-bold text-slate-900">
-                            R$ {partVal.toFixed(2)}
-                          </span>
+                        <div key={p.id} className="p-2.5 text-xs">
+                          {isEditingThis ? (
+                            <div className="space-y-2">
+                              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                                <input
+                                  type="text"
+                                  value={editPartDescription}
+                                  onChange={(e) => setEditPartDescription(e.target.value)}
+                                  placeholder="Descrição da peça"
+                                  aria-label="Descrição da peça"
+                                  className="sm:col-span-6 w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded text-slate-900 font-semibold"
+                                />
+                                <div className="sm:col-span-3 flex items-center gap-1">
+                                  <span className="text-[11px] font-bold text-slate-600">Qtd:</span>
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    inputMode="numeric"
+                                    value={editPartQty}
+                                    onChange={(e) => setEditPartQty(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                                    aria-label="Quantidade"
+                                    className="w-full px-2 py-1.5 text-xs bg-white border border-slate-300 rounded text-slate-900 text-center font-bold"
+                                  />
+                                </div>
+                                <div className="sm:col-span-3 flex items-center gap-1">
+                                  <span className="text-[11px] font-bold text-slate-600">R$</span>
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    value={editPartUnitPrice}
+                                    onChange={(e) => setEditPartUnitPrice(e.target.value.replace(/[^\d.,]/g, ''))}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        handleSaveEditedPart(p.id);
+                                      }
+                                    }}
+                                    placeholder="Valor unit."
+                                    aria-label="Valor unitário"
+                                    className="w-full px-2 py-1.5 text-xs bg-white border border-slate-300 rounded text-slate-900 text-right font-bold"
+                                  />
+                                </div>
+                              </div>
+                              <div className="flex items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingPartId(null)}
+                                  className="px-2.5 py-1 text-xs font-bold text-slate-600 hover:text-slate-900 bg-slate-200 rounded"
+                                >
+                                  Cancelar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleSaveEditedPart(p.id)}
+                                  className="px-3 py-1 text-xs font-bold bg-amber-500 hover:bg-amber-600 text-black rounded flex items-center gap-1"
+                                >
+                                  <Check className="w-3.5 h-3.5" /> Salvar
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <div className="flex items-center gap-2 min-w-0 flex-1">
+                                <span className="px-1.5 py-0.5 bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold rounded shrink-0">
+                                  Peça ({p.quantity}x)
+                                </span>
+                                <span className="font-bold text-slate-900 truncate">{p.description}</span>
+                                <span className="text-[10px] text-slate-500 font-mono shrink-0">
+                                  (R$ {unitVal.toFixed(2)} un.)
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span className="font-mono font-bold text-slate-900 mr-1">
+                                  R$ {partVal.toFixed(2)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleStartEditPart(p)}
+                                  title="Editar peça, quantidade e valor"
+                                  aria-label={`Editar ${p.description}`}
+                                  className="p-1 rounded border border-slate-300 bg-white text-slate-700 hover:text-amber-700 hover:border-amber-400 transition-colors"
+                                >
+                                  <Edit className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeletePartFromWorksheet(p.id)}
+                                  title="Excluir peça"
+                                  aria-label={`Excluir ${p.description}`}
+                                  className="p-1 rounded border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700 transition-colors"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       );
                     })
