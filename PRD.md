@@ -1,8 +1,8 @@
 # PRD — OficinaMestre Pro (Rico Auto Mecânica)
 
-**Versão:** 1.0 (Fase de Testes Reais)  
+**Versão:** 1.1 (Nuvem Pura — Fonte Única no Supabase)  
 **Oficina Piloto:** Rico Auto Mecânica (`Henrique César Madureira Arantes`) — CNPJ `49.430.991/0001-31`  
-**Stack Base:** React 19, TypeScript, Tailwind CSS v4, Vite, Supabase (PostgreSQL) + Cache Local (`localStorage`)
+**Stack Base:** React 19, TypeScript, Tailwind CSS v4, Vite, Express API + Supabase (PostgreSQL como fonte única de verdade, sem persistência operacional em `localStorage`)
 
 ---
 
@@ -67,27 +67,33 @@ O **OficinaMestre Pro** é um sistema de gestão operacional e financeira projet
 
 ---
 
-## 4. Arquitetura de Dados e Persistência
+## 4. Arquitetura de Dados, Persistência e Tabelas do Supabase
 
-### Entidades Principais
-1. **`workshop_profile`**: Configurações institucionais e bancárias da oficina (1 registro ativo por oficina).
-2. **`mechanics`**: Equipe técnica e percentuais de comissão.
-3. **`clients`**: Cadastro de proprietários/empresas.
-4. **`vehicles`**: Frota/veículos vinculados a `clients` (`clientId`).
-5. **`parts`**: Catálogo e saldo de estoque de peças.
-6. **`services`**: Catálogo padronizado de serviços e mão de obra.
-7. **`service_orders`**: Ordens de serviço vinculadas a `clientId`, `vehicleId` e `mechanicId`, contendo checklist, peças aplicadas, serviços executados e DRE.
-8. **`supplier_purchases`**: Notas fiscais de entrada e parcelas vinculadas ao estoque.
-9. **`financial_transactions`**: Movimentações financeiras vinculadas opcionalmente a `serviceOrderId`, `supplierPurchaseId` e `mechanicId`.
-10. **`maintenance_records`**: Histórico preventivo vinculado a `serviceOrderId`, `vehicleId` e `clientId`.
+### Regra de Persistência (Fonte Única em Nuvem)
+- **Zero armazenamento operacional no navegador/aparelho**: Os dados operacionais não ficam salvos no celular ou no computador (`localStorage`); toda leitura e gravação vai diretamente para o banco de dados PostgreSQL no **Supabase**.
+- **Sincronização Rápida Entre Dispositivos**: Sessão persistida via cookie seguro `HttpOnly` (para abertura imediata sem re-login constante) e atualização automática dos dados na abertura do aplicativo, ao retornar ao foco/aba, ao reconectar internet e em ciclo automático a cada 5 segundos.
+
+### Tabelas do Banco de Dados (`public.*`)
+1. **`workshop_profiles`**: Perfil institucional, endereço e dados bancários/Pix da oficina (`id = 'workshop-1'`).
+2. **`mechanics`**: Mecânicos, responsáveis técnicos e percentuais de comissão.
+3. **`clients`**: Cadastro de clientes (proprietários/empresas).
+4. **`vehicles`**: Veículos vinculados a `clients` (`client_id`).
+5. **`supplier_purchases`**: Notas fiscais de entrada (NF-e) e compras de fornecedores.
+6. **`purchase_installments`**: Parcelas de pagamento vinculadas a `supplier_purchases` (`purchase_id`).
+7. **`parts`**: Estoque e catálogo de peças e insumos.
+8. **`services`**: Catálogo padronizado de serviços e mão de obra.
+9. **`service_orders`**: Ordens de Serviço vinculadas a `clients`, `vehicles` e `mechanics`, contendo checklist de entrada, peças, serviços, vistoria de saída e DRE.
+10. **`financial_transactions`**: Lançamentos do fluxo de caixa (receitas e despesas) vinculados opcionalmente a `service_orders`, `supplier_purchases` e `mechanics`.
+11. **`maintenance_records`**: Histórico e alertas de manutenção preventiva vinculados a `service_orders`, `vehicles` e `clients`.
+12. **`workshop_auth`**: Credenciais de acesso da oficina (`password_hash` em `scrypt` e `salt`).
 
 ---
 
 ## 5. Requisitos Não-Funcionais e Segurança
 
-- **Controle de Acesso**: Autenticação de usuário antes de ler ou gravar registros em nuvem; regras de segurança estritas impedindo acesso não autorizado ou payloads inválidos.
-- **Integridade Financeira e de Estoque**: Validação de valores numéricos positivos, proteção contra dupla baixa ou duplicidade de lançamentos e backup/exportação em JSON.
-- **Compatibilidade Web/Mobile**: Layout responsivo utilizável tanto no computador da recepção quanto no celular/tablet do mecânico no pátio.
+- **Controle de Acesso**: Autenticação antes de ler ou gravar registros na base de dados, com sessão via cookie `HttpOnly` e cabeçalho `Bearer`, além de Row Level Security (RLS) ativado em todas as 12 tabelas no Supabase.
+- **Integridade Financeira e de Estoque**: Validação de valores numéricos positivos, chaves estrangeiras garantidas em ordem sequencial de gravação (`cliente -> veículo -> OS -> estoque/financeiro/preventivo`) e backup/exportação sob demanda em JSON.
+- **Compatibilidade Web/Mobile e Sincronização**: Layout responsivo utilizável no computador da recepção e no celular/tablet do mecânico no pátio, sempre sincronizado com a mesma base no Supabase.
 
 ---
 
