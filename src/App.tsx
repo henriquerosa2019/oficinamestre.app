@@ -65,6 +65,7 @@ export const App: React.FC = () => {
 
   const isSyncingRef = useRef(false);
   const activeWritesRef = useRef(0);
+  const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   const loadAllData = useCallback(() => {
     setClients(StorageService.getClients());
@@ -103,7 +104,9 @@ export const App: React.FC = () => {
   const runCloudWrite = useCallback((task: () => Promise<void>) => {
     if (!CloudSyncService.isCloudActive() || !CloudSyncService.hasToken()) return;
     activeWritesRef.current += 1;
-    task()
+    writeQueueRef.current = writeQueueRef.current
+      .catch(() => {})
+      .then(() => task())
       .catch((err) => {
         console.error('Erro ao gravar na base de dados:', err);
         if (!CloudSyncService.hasToken()) {
@@ -401,6 +404,17 @@ export const App: React.FC = () => {
       if (createdMRecs.length > 0) {
         await Promise.all(createdMRecs.map((m) => CloudSyncService.saveMaintenanceRecord(m)));
       }
+    });
+  };
+
+  const handleSaveDraftOrder = (draftOrder: ServiceOrder) => {
+    StorageService.saveOrder(draftOrder);
+    setOrders(StorageService.getOrders());
+
+    const matchedClient = StorageService.getClients().find((c) => c.id === draftOrder.clientId);
+    const matchedVehicle = StorageService.getVehicles().find((v) => v.id === draftOrder.vehicleId);
+    runCloudWrite(async () => {
+      await CloudSyncService.saveOrder(draftOrder, matchedClient, matchedVehicle);
     });
   };
 
@@ -1117,6 +1131,7 @@ export const App: React.FC = () => {
           order={editingOrder}
           orders={orders}
           onSave={handleSaveOrder}
+          onSaveDraftOrder={handleSaveDraftOrder}
           clients={clients}
           vehicles={vehicles}
           mechanics={mechanics}

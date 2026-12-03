@@ -73,6 +73,7 @@ interface OrderModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSave: (order: ServiceOrder) => void;
+  onSaveDraftOrder?: (order: ServiceOrder) => void;
   clients: Client[];
   vehicles: Vehicle[];
   mechanics: Mechanic[];
@@ -84,6 +85,76 @@ interface OrderModalProps {
   onSaveClient?: (client: Client, newVehicle?: Vehicle) => void;
   onSaveVehicle?: (vehicle: Vehicle) => void;
 }
+
+const KNOWN_CAR_BRANDS: Record<string, string> = {
+  VW: 'VW',
+  VOLKSWAGEN: 'Volkswagen',
+  FIAT: 'Fiat',
+  CHEVROLET: 'Chevrolet',
+  GM: 'Chevrolet',
+  FORD: 'Ford',
+  HONDA: 'Honda',
+  TOYOTA: 'Toyota',
+  HYUNDAI: 'Hyundai',
+  RENAULT: 'Renault',
+  JEEP: 'Jeep',
+  NISSAN: 'Nissan',
+  PEUGEOT: 'Peugeot',
+  CITROEN: 'Citroën',
+  'CITROËN': 'Citroën',
+  BMW: 'BMW',
+  MERCEDES: 'Mercedes-Benz',
+  'MERCEDES-BENZ': 'Mercedes-Benz',
+  AUDI: 'Audi',
+  KIA: 'Kia',
+  MITSUBISHI: 'Mitsubishi',
+  CHERY: 'Chery',
+  BYD: 'BYD',
+  GWM: 'GWM',
+  SUZUKI: 'Suzuki',
+  VOLVO: 'Volvo',
+  RAM: 'RAM',
+  LAND: 'Land Rover',
+  PORSCHE: 'Porsche',
+  MINI: 'MINI',
+  SUBARU: 'Subaru',
+  LEXUS: 'Lexus',
+  JAC: 'JAC',
+  LIFAN: 'Lifan',
+  IVECO: 'Iveco',
+  YAMAHA: 'Yamaha',
+};
+
+const parseQuickVehicleInfo = (rawModel: string): { brand: string; model: string; year: number } => {
+  const trimmed = rawModel.trim();
+  const fallbackYear = new Date().getFullYear();
+  if (!trimmed) {
+    return { brand: 'Genérica', model: 'Veículo Cadastrado na OS', year: fallbackYear };
+  }
+
+  const yearMatch = trimmed.match(/\b(19[5-9]\d|20[0-4]\d)\b/);
+  const parsedYear = yearMatch ? Number(yearMatch[1]) : fallbackYear;
+
+  const tokens = trimmed.split(/\s+/);
+  const firstTokenUpper = tokens[0]?.toUpperCase().replace(/[^A-ZÀ-ÿ0-9-]/g, '') || '';
+  let detectedBrand = KNOWN_CAR_BRANDS[firstTokenUpper];
+  let modelText = trimmed;
+
+  if (detectedBrand && tokens.length > 1) {
+    const rest = tokens.slice(1).join(' ').trim();
+    if (rest) {
+      modelText = rest;
+    }
+  } else if (!detectedBrand) {
+    detectedBrand = 'Genérica';
+  }
+
+  return {
+    brand: detectedBrand,
+    model: modelText || trimmed,
+    year: parsedYear,
+  };
+};
 
 // Helper para formatação de moeda no padrão brasileiro (R$ 300,00)
 export const formatCurrency = (val: number): string => {
@@ -106,6 +177,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
   isOpen,
   onClose,
   onSave,
+  onSaveDraftOrder,
   clients,
   vehicles,
   mechanics,
@@ -122,6 +194,11 @@ export const OrderModal: React.FC<OrderModalProps> = ({
   // Modo Somente Leitura: ativo se a OS estiver finalizada
   const isReadOnly = order?.status === 'finalizado';
 
+  // ID estável da OS durante toda a abertura (Etapa 1 -> Etapa 2 -> Etapa 3)
+  const draftOrderIdRef = useRef<string>(order?.id || 'ord-' + Date.now());
+  const lastSyncedVehicleIdRef = useRef<string>(order?.vehicleId || '');
+  const lastSyncedClientIdRef = useRef<string>(order?.clientId || '');
+
   // Controle de Abas
   const [activeTab, setActiveTab] = useState<'diagnostico' | 'itens' | 'fechamento'>(
     isEditing ? 'itens' : 'diagnostico'
@@ -137,8 +214,8 @@ export const OrderModal: React.FC<OrderModalProps> = ({
   const [orderNumber, setOrderNumber] = useState(
     order?.orderNumber || `OS-${Math.floor(1000 + Math.random() * 9000)}`
   );
-  const [clientId, setClientId] = useState(order?.clientId || clients[0]?.id || '');
-  const [vehicleId, setVehicleId] = useState(order?.vehicleId || vehicles[0]?.id || '');
+  const [clientId, setClientId] = useState(order?.clientId || '');
+  const [vehicleId, setVehicleId] = useState(order?.vehicleId || '');
   const [mechanicId, setMechanicId] = useState(order?.mechanicId || mechanics[0]?.id || '');
   const [status, setStatus] = useState<OrderStatus>(order?.status || 'orcamento');
 
@@ -263,7 +340,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
 
   const allOrders = orders || StorageService.getOrders();
 
-  const initialClient = clients.find((c) => c.id === (order?.clientId || clients[0]?.id));
+  const initialClient = order?.clientId ? clients.find((c) => c.id === order.clientId) : undefined;
   const [clientInputValue, setClientInputValue] = useState(initialClient?.name || '');
   const [isClientDropdownOpen, setIsClientDropdownOpen] = useState(false);
 
@@ -329,15 +406,23 @@ export const OrderModal: React.FC<OrderModalProps> = ({
   // =========================================================================
   // FLUXO DE ENTRADA ÁGIL ESTILO LOVABLE (Placa Mercosul + Cliente Rápido)
   // =========================================================================
-  const initialPlate = order ? vehicles.find((v) => v.id === order.vehicleId)?.plate || '' : '';
-  const initialModel = order ? vehicles.find((v) => v.id === order.vehicleId)?.model || '' : '';
-  const initialClientName = order ? clients.find((c) => c.id === order.clientId)?.name || '' : '';
-  const initialClientPhone = order ? clients.find((c) => c.id === order.clientId)?.phone || '' : '';
+  const initialVehicleObj = order?.vehicleId ? vehicles.find((v) => v.id === order.vehicleId) : undefined;
+  const initialPlate = initialVehicleObj?.plate || '';
+  const initialModel = initialVehicleObj
+    ? initialVehicleObj.brand &&
+      initialVehicleObj.brand !== 'Genérica' &&
+      !initialVehicleObj.model.toLowerCase().startsWith(initialVehicleObj.brand.toLowerCase())
+      ? `${initialVehicleObj.brand} ${initialVehicleObj.model}`
+      : initialVehicleObj.model
+    : '';
+  const initialClientName = order?.clientId ? clients.find((c) => c.id === order.clientId)?.name || '' : '';
+  const initialClientPhone = order?.clientId ? clients.find((c) => c.id === order.clientId)?.phone || '' : '';
 
   const [plateInput, setPlateInput] = useState(initialPlate);
   const [quickModel, setQuickModel] = useState(initialModel);
   const [quickClientName, setQuickClientName] = useState(initialClientName);
   const [quickClientPhone, setQuickClientPhone] = useState(initialClientPhone);
+  const [isQuickClientSuggestionsOpen, setIsQuickClientSuggestionsOpen] = useState(false);
   const [showAdvancedDetails, setShowAdvancedDetails] = useState(isEditing);
   const [plateFoundMatch, setPlateFoundMatch] = useState<{ vehicle: Vehicle; client?: Client } | null>(null);
 
@@ -406,12 +491,20 @@ export const OrderModal: React.FC<OrderModalProps> = ({
       // Procura veículo no banco de dados pela placa limpa
       const matchedVeh = vehicles.find((v) => formatPlate(v.plate) === clean);
       if (matchedVeh) {
+        lastSyncedVehicleIdRef.current = matchedVeh.id;
         setVehicleId(matchedVeh.id);
-        setQuickModel(matchedVeh.model);
+        const displayModel =
+          matchedVeh.brand &&
+          matchedVeh.brand !== 'Genérica' &&
+          !matchedVeh.model.toLowerCase().startsWith(matchedVeh.brand.toLowerCase())
+            ? `${matchedVeh.brand} ${matchedVeh.model}`
+            : matchedVeh.model;
+        setQuickModel(displayModel);
         if (matchedVeh.mileage) setMileage(matchedVeh.mileage);
 
         const matchedCli = clients.find((c) => c.id === matchedVeh.clientId);
         if (matchedCli) {
+          lastSyncedClientIdRef.current = matchedCli.id;
           setClientId(matchedCli.id);
           setQuickClientName(matchedCli.name);
           setQuickClientPhone(matchedCli.phone);
@@ -421,101 +514,246 @@ export const OrderModal: React.FC<OrderModalProps> = ({
           setPlateFoundMatch({ vehicle: matchedVeh });
         }
       } else {
+        if (vehicleId) {
+          lastSyncedVehicleIdRef.current = '';
+          setVehicleId('');
+        }
         setPlateFoundMatch(null);
       }
     } else {
+      if (vehicleId) {
+        const currentVeh = vehicles.find((v) => v.id === vehicleId);
+        if (currentVeh && formatPlate(currentVeh.plate) !== clean) {
+          lastSyncedVehicleIdRef.current = '';
+          setVehicleId('');
+        }
+      }
       setPlateFoundMatch(null);
     }
   };
 
-  // Sincroniza se o veículo mudar externamente
+  const handleQuickClientNameChange = (val: string) => {
+    setQuickClientName(val);
+    setIsQuickClientSuggestionsOpen(true);
+    if (clientId) {
+      const currentCli = clients.find((c) => c.id === clientId);
+      if (currentCli && currentCli.name.toLowerCase().trim() !== val.toLowerCase().trim()) {
+        lastSyncedClientIdRef.current = '';
+        setClientId('');
+      }
+    }
+  };
+
+  const handleSelectQuickClient = (cli: Client) => {
+    lastSyncedClientIdRef.current = cli.id;
+    setClientId(cli.id);
+    setQuickClientName(cli.name);
+    if (cli.phone) setQuickClientPhone(cli.phone);
+    setClientInputValue(cli.name);
+    setIsQuickClientSuggestionsOpen(false);
+
+    if (!plateInput.trim() && !quickModel.trim()) {
+      const lastVeh = getClientLatestVehicle(cli.id, vehicles, allOrders);
+      if (lastVeh) {
+        lastSyncedVehicleIdRef.current = lastVeh.id;
+        setVehicleId(lastVeh.id);
+        if (lastVeh.plate && lastVeh.plate !== 'S/PLACA') {
+          setPlateInput(lastVeh.plate);
+        }
+        const displayModel =
+          lastVeh.brand &&
+          lastVeh.brand !== 'Genérica' &&
+          !lastVeh.model.toLowerCase().startsWith(lastVeh.brand.toLowerCase())
+            ? `${lastVeh.brand} ${lastVeh.model}`
+            : lastVeh.model;
+        setQuickModel(displayModel);
+        if (lastVeh.mileage) setMileage(lastVeh.mileage);
+      }
+    }
+  };
+
+  const quickMatchingClients = clients.filter((c) => {
+    const term = quickClientName.toLowerCase().trim();
+    if (!term) return clients.length <= 8;
+    const rawDigits = term.replace(/\D/g, '');
+    const cPhoneDigits = (c.phone || '').replace(/\D/g, '');
+    return (
+      c.name.toLowerCase().includes(term) ||
+      (rawDigits.length >= 3 && cPhoneDigits.includes(rawDigits))
+    );
+  }).slice(0, 6);
+
+  // Sincroniza somente quando um novo vehicleId é selecionado externamente (nunca sobrescreve digitação no polling de 5s)
   useEffect(() => {
-    if (vehicleId) {
+    if (vehicleId && vehicleId !== lastSyncedVehicleIdRef.current) {
       const v = vehicles.find((veh) => veh.id === vehicleId);
-      if (v && v.plate) {
-        setPlateInput(v.plate);
-        setQuickModel(v.model);
+      if (v) {
+        lastSyncedVehicleIdRef.current = vehicleId;
+        if (v.plate && v.plate !== 'S/PLACA') {
+          setPlateInput(v.plate);
+        }
+        if (v.model) {
+          const displayModel =
+            v.brand && v.brand !== 'Genérica' && !v.model.toLowerCase().startsWith(v.brand.toLowerCase())
+              ? `${v.brand} ${v.model}`
+              : v.model;
+          setQuickModel(displayModel);
+        }
       }
     }
   }, [vehicleId, vehicles]);
 
-  // Sincroniza se o cliente mudar externamente
+  // Sincroniza somente quando um novo clientId é selecionado externamente (nunca sobrescreve digitação no polling de 5s)
   useEffect(() => {
-    if (clientId) {
+    if (clientId && clientId !== lastSyncedClientIdRef.current) {
       const c = clients.find((cli) => cli.id === clientId);
       if (c) {
+        lastSyncedClientIdRef.current = clientId;
         setQuickClientName(c.name);
-        setQuickClientPhone(c.phone);
+        if (c.phone) {
+          setQuickClientPhone(c.phone);
+        }
       }
     }
   }, [clientId, clients]);
 
-  // Assegura criação de cliente e veículo se digitados diretamente na entrada ágil
+  // Assegura criação/atualização imediata de cliente e veículo na base de dados
   const ensureQuickClientAndVehicle = (): { targetClientId: string; targetVehicleId: string } => {
     let targetClientId = clientId;
     let targetVehicleId = vehicleId;
+    const trimmedClientName = quickClientName.trim();
+    const trimmedPhone = quickClientPhone.trim();
+    const cleanPhoneDigits = trimmedPhone.replace(/\D/g, '');
 
-    if (quickClientName.trim()) {
-      const existingCli = clients.find(
-        (c) =>
-          c.name.toLowerCase().trim() === quickClientName.toLowerCase().trim() ||
-          (quickClientPhone.trim() && c.phone.replace(/\D/g, '') === quickClientPhone.replace(/\D/g, ''))
-      );
+    if (trimmedClientName || cleanPhoneDigits.length >= 8) {
+      const existingCli =
+        (targetClientId
+          ? clients.find(
+              (c) =>
+                c.id === targetClientId &&
+                (!trimmedClientName || c.name.toLowerCase().trim() === trimmedClientName.toLowerCase())
+            )
+          : undefined) ||
+        clients.find(
+          (c) =>
+            (trimmedClientName && c.name.toLowerCase().trim() === trimmedClientName.toLowerCase()) ||
+            (cleanPhoneDigits.length >= 8 && c.phone.replace(/\D/g, '') === cleanPhoneDigits)
+        );
+
       if (existingCli) {
         targetClientId = existingCli.id;
+        lastSyncedClientIdRef.current = existingCli.id;
+        setClientId(existingCli.id);
+        if (trimmedPhone && existingCli.phone !== trimmedPhone && onSaveClient) {
+          onSaveClient({ ...existingCli, phone: trimmedPhone });
+        }
       } else if (onSaveClient) {
         const newCli: Client = {
           id: 'cli-' + Date.now(),
-          name: quickClientName.trim(),
-          phone: quickClientPhone.trim(),
+          name: trimmedClientName || 'Cliente Balcão',
+          phone: trimmedPhone,
           document: '',
           createdAt: new Date().toISOString(),
         };
         onSaveClient(newCli);
         targetClientId = newCli.id;
+        lastSyncedClientIdRef.current = targetClientId;
         setClientId(targetClientId);
       }
     }
 
-    if (!targetClientId && clients[0]?.id) {
+    if (!targetClientId && clients[0]?.id && !trimmedClientName) {
       targetClientId = clients[0].id;
     }
 
     if (!targetClientId && onSaveClient) {
       const fallbackCli: Client = {
         id: 'cli-' + Date.now(),
-        name: quickClientName.trim() || 'Cliente Balcão',
-        phone: quickClientPhone.trim(),
+        name: trimmedClientName || 'Cliente Balcão',
+        phone: trimmedPhone,
         document: '',
         createdAt: new Date().toISOString(),
       };
       onSaveClient(fallbackCli);
       targetClientId = fallbackCli.id;
+      lastSyncedClientIdRef.current = targetClientId;
       setClientId(targetClientId);
     }
 
-    if (plateInput.trim()) {
-      const cleanP = formatPlate(plateInput);
+    const parsedVehicle = parseQuickVehicleInfo(quickModel);
+    const cleanP = plateInput.trim() ? formatPlate(plateInput) : '';
+
+    if (cleanP) {
       const existingVeh = vehicles.find((v) => formatPlate(v.plate) === cleanP);
       if (existingVeh) {
         targetVehicleId = existingVeh.id;
+        lastSyncedVehicleIdRef.current = existingVeh.id;
+        setVehicleId(existingVeh.id);
+
+        const nextMileage = Number(mileage) || existingVeh.mileage;
+        const shouldUpdateVeh =
+          onSaveVehicle &&
+          ((quickModel.trim().length > 0 &&
+            (existingVeh.model !== parsedVehicle.model ||
+              existingVeh.brand !== parsedVehicle.brand ||
+              existingVeh.year !== parsedVehicle.year)) ||
+            (nextMileage && nextMileage !== existingVeh.mileage));
+
+        if (shouldUpdateVeh && onSaveVehicle) {
+          onSaveVehicle({
+            ...existingVeh,
+            brand: quickModel.trim() ? parsedVehicle.brand : existingVeh.brand,
+            model: quickModel.trim() ? parsedVehicle.model : existingVeh.model,
+            year: quickModel.trim() ? parsedVehicle.year : existingVeh.year,
+            mileage: nextMileage,
+          });
+        }
       } else if (onSaveVehicle && targetClientId) {
         const newVeh: Vehicle = {
           id: 'veh-' + Date.now(),
           clientId: targetClientId,
           plate: cleanP,
-          brand: 'Genérica',
-          model: quickModel.trim() || 'Veículo Cadastrado na OS',
-          year: new Date().getFullYear(),
+          brand: parsedVehicle.brand,
+          model: parsedVehicle.model,
+          year: parsedVehicle.year,
           mileage: Number(mileage) || 50000,
           fuelType: 'flex',
         };
         onSaveVehicle(newVeh);
         targetVehicleId = newVeh.id;
+        lastSyncedVehicleIdRef.current = targetVehicleId;
+        setVehicleId(targetVehicleId);
+      }
+    } else if (quickModel.trim()) {
+      const currentSessionVeh = targetVehicleId ? vehicles.find((v) => v.id === targetVehicleId) : undefined;
+      if (currentSessionVeh) {
+        if (onSaveVehicle) {
+          onSaveVehicle({
+            ...currentSessionVeh,
+            brand: parsedVehicle.brand,
+            model: parsedVehicle.model,
+            year: parsedVehicle.year,
+            mileage: Number(mileage) || currentSessionVeh.mileage,
+          });
+        }
+      } else if (onSaveVehicle && targetClientId) {
+        const newVeh: Vehicle = {
+          id: 'veh-' + Date.now(),
+          clientId: targetClientId,
+          plate: 'S/PLACA',
+          brand: parsedVehicle.brand,
+          model: parsedVehicle.model,
+          year: parsedVehicle.year,
+          mileage: Number(mileage) || 50000,
+          fuelType: 'flex',
+        };
+        onSaveVehicle(newVeh);
+        targetVehicleId = newVeh.id;
+        lastSyncedVehicleIdRef.current = targetVehicleId;
         setVehicleId(targetVehicleId);
       }
     } else if (!targetVehicleId) {
-      const existingClientVeh = vehicles.find((v) => v.clientId === targetClientId) || vehicles[0];
+      const existingClientVeh = vehicles.find((v) => v.clientId === targetClientId);
       if (existingClientVeh) {
         targetVehicleId = existingClientVeh.id;
       } else if (onSaveVehicle && targetClientId) {
@@ -523,14 +761,15 @@ export const OrderModal: React.FC<OrderModalProps> = ({
           id: 'veh-' + Date.now(),
           clientId: targetClientId,
           plate: 'S/PLACA',
-          brand: 'Genérica',
-          model: quickModel.trim() || 'Veículo Cadastrado na OS',
-          year: new Date().getFullYear(),
+          brand: parsedVehicle.brand,
+          model: parsedVehicle.model,
+          year: parsedVehicle.year,
           mileage: Number(mileage) || 50000,
           fuelType: 'flex',
         };
         onSaveVehicle(fallbackVeh);
         targetVehicleId = fallbackVeh.id;
+        lastSyncedVehicleIdRef.current = targetVehicleId;
         setVehicleId(targetVehicleId);
       }
     }
@@ -571,15 +810,17 @@ export const OrderModal: React.FC<OrderModalProps> = ({
       : null
   );
 
-  // Sincroniza veículos quando o cliente muda
+  // Sincroniza veículos quando o cliente muda (somente se não houver placa/modelo digitados manualmente)
   const clientVehicles = vehicles.filter((v) => v.clientId === clientId);
 
   useEffect(() => {
-    if (clientVehicles.length > 0 && !clientVehicles.find((v) => v.id === vehicleId)) {
-      const latest = getClientLatestVehicle(clientId, vehicles, allOrders) || clientVehicles[clientVehicles.length - 1];
-      setVehicleId(latest.id);
-      if (latest.mileage) {
-        setMileage(latest.mileage);
+    if (clientId && clientVehicles.length > 0 && !clientVehicles.find((v) => v.id === vehicleId)) {
+      if (!plateInput.trim() && !quickModel.trim()) {
+        const latest = getClientLatestVehicle(clientId, vehicles, allOrders) || clientVehicles[clientVehicles.length - 1];
+        setVehicleId(latest.id);
+        if (latest.mileage) {
+          setMileage(latest.mileage);
+        }
       }
     }
   }, [clientId, vehicles]);
@@ -625,13 +866,13 @@ export const OrderModal: React.FC<OrderModalProps> = ({
   const isQuotationStage = status === 'orcamento' || status === 'aguardando_aprovacao';
   const zeroPriceParts = parts.filter((p) => p.unitPrice === 0);
 
-  // Helper para Snapshot dos Dados da OS para WhatsApp e Impressão
-  const getOrderDataSnapshot = (): ServiceOrder => ({
-    ...order!,
-    id: order?.id || 'ord-' + Date.now(),
+  // Helper para Snapshot dos Dados da OS para WhatsApp, Impressão e Salvamento Progressivo
+  const getOrderDataSnapshot = (overrides?: Partial<ServiceOrder>): ServiceOrder => ({
+    ...(order || ({} as Partial<ServiceOrder>)),
+    id: draftOrderIdRef.current,
     orderNumber,
-    clientId,
-    vehicleId,
+    clientId: overrides?.clientId ?? clientId,
+    vehicleId: overrides?.vehicleId ?? vehicleId,
     mechanicId,
     status,
     complaintDescription,
@@ -673,7 +914,32 @@ export const OrderModal: React.FC<OrderModalProps> = ({
     notes: customerNotes,
     createdAt: order?.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
+    ...overrides,
   });
+
+  // Persiste Cliente, Veículo e rascunho da OS imediatamente ao avançar de etapa
+  const handleMoveToTab = (nextTab: 'diagnostico' | 'itens' | 'fechamento') => {
+    if (
+      !isReadOnly &&
+      activeTab !== nextTab &&
+      (activeTab === 'diagnostico' || activeTab === 'itens') &&
+      (plateInput.trim() ||
+        quickModel.trim() ||
+        quickClientName.trim() ||
+        quickClientPhone.trim() ||
+        complaintDescription.trim() ||
+        parts.length > 0 ||
+        services.length > 0)
+    ) {
+      const { targetClientId, targetVehicleId } = ensureQuickClientAndVehicle();
+      const snapshot = getOrderDataSnapshot({
+        clientId: targetClientId,
+        vehicleId: targetVehicleId,
+      });
+      onSaveDraftOrder?.(snapshot);
+    }
+    setActiveTab(nextTab);
+  };
 
   const handleShareBudget = async () => {
     const vehName = quickModel || (currentVehicle ? `${currentVehicle.brand} ${currentVehicle.model}` : 'Veículo');
@@ -1270,7 +1536,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
     const calculatedServiceDate = serviceDate || (isApprovedOrActive ? toIsoDate(new Date()) : undefined);
 
     const currentOrder: ServiceOrder = {
-      id: order?.id || 'ord-' + Date.now(),
+      id: draftOrderIdRef.current,
       orderNumber,
       clientId: finalClientId,
       vehicleId: finalVehicleId,
@@ -1312,9 +1578,11 @@ export const OrderModal: React.FC<OrderModalProps> = ({
       serviceDate: calculatedServiceDate,
       warrantyDays,
       warrantyExpiresAt: warrantyInfo.expiryDateStr,
+      proposalValidity,
+      notes: customerNotes,
       createdAt: order?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      finishedAt: status === 'finalizado' ? new Date().toISOString() : undefined,
+      finishedAt: status === 'finalizado' ? (order?.finishedAt || new Date().toISOString()) : undefined,
     };
 
     if (isPaid && !order?.isPaid) {
@@ -1407,7 +1675,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
             <button
               type="button"
               className={`step-tab ${activeTab === 'diagnostico' ? 'active' : ''} ${activeTab !== 'diagnostico' ? 'done' : ''}`}
-              onClick={() => setActiveTab('diagnostico')}
+              onClick={() => handleMoveToTab('diagnostico')}
             >
               <ClipboardList size={16} />
               <span>1. Diagnóstico & Entrada</span>
@@ -1415,7 +1683,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
             <button
               type="button"
               className={`step-tab ${activeTab === 'itens' ? 'active' : ''} ${activeTab === 'fechamento' ? 'done' : ''}`}
-              onClick={() => setActiveTab('itens')}
+              onClick={() => handleMoveToTab('itens')}
             >
               <Wrench size={16} />
               <span>2. Serviços & Peças</span>
@@ -1424,7 +1692,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
             <button
               type="button"
               className={`step-tab ${activeTab === 'fechamento' ? 'active' : ''}`}
-              onClick={() => setActiveTab('fechamento')}
+              onClick={() => handleMoveToTab('fechamento')}
             >
               <FileText size={16} />
               <span>3. Proposta & Orçamento</span>
@@ -1468,16 +1736,38 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                     </label>
                   </section>
 
-                  <section className="intake-group intake-client-group">
+                  <section className="intake-group intake-client-group relative">
                     <div className="intake-heading"><span>2</span><h3>Cliente</h3></div>
-                    <label className="intake-field">
-                      <span className="sr-only">Nome do cliente</span>
-                      <input
-                        value={quickClientName}
-                        onChange={(e) => setQuickClientName(e.target.value)}
-                        placeholder="Nome do cliente"
-                      />
-                    </label>
+                    <div className="relative">
+                      <label className="intake-field">
+                        <span className="sr-only">Nome do cliente</span>
+                        <input
+                          value={quickClientName}
+                          onFocus={() => setIsQuickClientSuggestionsOpen(true)}
+                          onBlur={() => setTimeout(() => setIsQuickClientSuggestionsOpen(false), 160)}
+                          onChange={(e) => handleQuickClientNameChange(e.target.value)}
+                          placeholder="Nome do cliente"
+                        />
+                      </label>
+                      {isQuickClientSuggestionsOpen && quickMatchingClients.length > 0 && (
+                        <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-[#142033] border border-[#2b3d5b] rounded-lg shadow-xl overflow-hidden max-h-48 overflow-y-auto">
+                          {quickMatchingClients.map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                handleSelectQuickClient(c);
+                              }}
+                              className="w-full text-left px-3 py-2 text-xs text-[#edf2fb] hover:bg-[#1f314d] flex items-center justify-between gap-2 border-b border-[#1e2b43] last:border-b-0"
+                            >
+                              <span className="font-semibold truncate">{c.name}</span>
+                              {c.phone && <span className="text-[11px] text-[#8a9bb5] shrink-0">{c.phone}</span>}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                     <label className="intake-field">
                       <span className="sr-only">WhatsApp do cliente</span>
                       <input
@@ -2156,7 +2446,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                 <ChevronLeft size={17} /> Voltar
               </button>
 
-              {activeTab === 'fechamento' && (
+              {(activeTab === 'itens' || activeTab === 'fechamento') && !isReadOnly && (
                 <button
                   type="button"
                   className="save-os-button"
@@ -2181,11 +2471,21 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                     type="button"
                     className="primary-button"
                     onClick={() => {
-                      if (activeTab === 'diagnostico') setActiveTab('itens');
-                      else if (activeTab === 'itens') setActiveTab('fechamento');
+                      if (activeTab === 'diagnostico') handleMoveToTab('itens');
+                      else if (activeTab === 'itens') handleMoveToTab('fechamento');
                     }}
                   >
-                    {activeTab === 'diagnostico' ? <><span className="desktop-continue-label">Continuar</span><span className="mobile-plate-label">Informe a placa</span></> : 'Continuar'} <ChevronRight className="arrow-next" size={16} />
+                    {activeTab === 'diagnostico' ? (
+                      <>
+                        <span className="desktop-continue-label">Continuar</span>
+                        <span className="mobile-plate-label">
+                          {plateInput.trim() || quickModel.trim() ? 'Continuar' : 'Informe a placa'}
+                        </span>
+                      </>
+                    ) : (
+                      'Continuar'
+                    )}{' '}
+                    <ChevronRight className="arrow-next" size={16} />
                   </button>
                 </>
               ) : (
@@ -2215,7 +2515,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
 {/* Modal de Finalização / Checkout Rápido */}
       <QuickOrderCheckoutModal
         order={{
-          id: order?.id || 'ord-' + Date.now(),
+          id: draftOrderIdRef.current,
           orderNumber,
           clientId,
           vehicleId,
