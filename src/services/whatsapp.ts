@@ -30,6 +30,10 @@ export const WhatsAppService = {
   generateBudgetMessage(order: ServiceOrder, client: Client, vehicle: Vehicle): string {
     const clientFirstName = client.name.split(' ')[0];
     const orderDate = formatBrDate(order.entryDate || order.createdAt) || new Date().toLocaleDateString('pt-BR');
+    const profile = this.getProfile();
+    const pixKey = profile?.banking?.pixKey || '49.430.991/0001-31';
+    const beneficiary = profile?.banking?.pixBeneficiaryName || profile?.corporateName || 'Oficina do Rico';
+    const bank = profile?.banking?.bankName || 'Itaú';
 
     let partsSection = '';
     if (order.partsSupplyMode === 'cliente_todas') {
@@ -60,6 +64,14 @@ ${partsList}
       'Salve o WhatsApp da Oficina do Rico ((21) 96463-2820) na sua agenda para acompanhar o andamento da sua O.S.'
     );
 
+    const pixSection = `
+💳 *Para pagamento via Pix, segue dados para copiar e colar:*
+• Titular: ${beneficiary}
+• Banco: ${bank}
+• Chave Pix (CNPJ): \`${pixKey}\`
+• Valor do Serviço: *R$ ${order.netTotal.toFixed(2)}*
+Por favor, envie o comprovante por aqui após finalizar o pagamento!`;
+
     const message = `🔧 *ORÇAMENTO TÉCNICO - OFICINA DO RICO*
 -----------------------------------
 Olá *${clientFirstName}*, tudo bem? Aqui é o *Rico da Oficina do Rico*!
@@ -78,6 +90,7 @@ ${servicesList}
 *Total Serviços:* R$ ${order.servicesTotal.toFixed(2)}
 
 ${order.discount > 0 ? `💰 *Desconto Aplicado:* - R$ ${order.discount.toFixed(2)}\n` : ''}⭐ *VALOR TOTAL FINAL:* *R$ ${order.netTotal.toFixed(2)}*
+${pixSection}
 -----------------------------------
 👉 Para autorizar o início dos trabalhos, responda com *"AUTORIZADO"* aqui pelo WhatsApp!
 
@@ -145,10 +158,22 @@ Qualquer dúvida, estamos à disposição por aqui! 🤝`;
   generateCarReadyMessage(order: ServiceOrder, client: Client, vehicle: Vehicle): string {
     const clientFirstName = client.name.split(' ')[0];
     const warranty = getOrderWarranty(order);
+    const profile = this.getProfile();
+    const pixKey = profile?.banking?.pixKey || '49.430.991/0001-31';
+    const beneficiary = profile?.banking?.pixBeneficiaryName || profile?.corporateName || 'Oficina do Rico';
+    const bank = profile?.banking?.bankName || 'Itaú';
 
     const paymentStatusText = order.isPaid
       ? '*(PAGO)*'
       : '*(Pendente para acerto na retirada)*';
+
+    const pixSection = order.isPaid ? '' : `
+💳 *Para pagamento via Pix, segue dados para copiar e colar:*
+• Titular: ${beneficiary}
+• Banco: ${bank}
+• Chave Pix (CNPJ): \`${pixKey}\`
+• Valor do Serviço: *R$ ${order.netTotal.toFixed(2)}*
+Por favor, envie o comprovante por aqui após finalizar o pagamento!`;
 
     const message = `🚗💨 *SEU VEÍCULO ESTÁ PRONTO PARA RETIRADA!* 🏁
 -----------------------------------
@@ -158,6 +183,7 @@ Passando para avisar que o serviço no seu *${vehicle.brand} ${vehicle.model}* (
 
 📋 *Ordem de Serviço:* #${order.orderNumber}
 💰 *Valor Total:* R$ ${order.netTotal.toFixed(2)} ${paymentStatusText}
+${pixSection}
 
 Nosso pátio já está liberado para você vir buscar seu veículo quando desejar!
 

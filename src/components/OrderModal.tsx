@@ -2512,16 +2512,20 @@ export const OrderModal: React.FC<OrderModalProps> = ({
 
                 <div className="totals">
                   <div>
-                    <span>Serviços e peças</span>
+                    <span>Peças & Insumos</span>
+                    <b>R$ {formatCurrency(partsTotal)}</b>
+                  </div>
+                  <div>
+                    <span>Mão de Obra (Serviços)</span>
+                    <b>R$ {formatCurrency(servicesTotal)}</b>
+                  </div>
+                  <div>
+                    <span>Subtotal Bruto</span>
                     <b>R$ {formatCurrency(grossTotal)}</b>
                   </div>
                   <div>
                     <span>Desconto</span>
                     <b>− R$ {formatCurrency(discount)}</b>
-                  </div>
-                  <div>
-                    <span>Mão de obra</span>
-                    <b>R$ {formatCurrency(servicesTotal)}</b>
                   </div>
                   <div className="grand-total">
                     <span>Total do orçamento</span>
