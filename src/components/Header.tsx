@@ -19,6 +19,7 @@ import {
   ExternalLink,
   Phone,
   ShieldCheck,
+  CheckSquare,
 } from 'lucide-react';
 import { WorkshopProfile } from '../types';
 
@@ -224,6 +225,17 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 <Workflow className="w-3.5 h-3.5 text-amber-400" />
                 Fluxo do App 🗺️
+              </a>
+
+              <a
+                href="/checklist.html"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all text-emerald-400/90 hover:text-emerald-300 hover:bg-emerald-500/10 border border-emerald-500/30 ml-1 shadow-sm"
+                title="Abrir Checklist de Testes E2E em nova aba"
+              >
+                <CheckSquare className="w-3.5 h-3.5 text-emerald-400" />
+                Checklist E2E ✅
               </a>
             </nav>
 

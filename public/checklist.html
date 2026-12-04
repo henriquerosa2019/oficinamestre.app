@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Checklist de Testes E2E & PRD - Oficina Mestre Pro</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 0;
+    background: #0f172a;
+    font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    color: #e2e8f0;
+  }
+  .container {
+    max-width: 900px;
+    margin: 40px auto;
+    padding: 24px;
+  }
+  .header-card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 16px;
+    padding: 28px;
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.3);
+    margin-bottom: 24px;
+  }
+  .top-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  h1 {
+    margin: 0 0 6px 0;
+    font-size: 24px;
+    color: #f8fafc;
+  }
+  p.subtitle {
+    margin: 0;
+    font-size: 14px;
+    color: #94a3b8;
+  }
+  .btn {
+    background: #f59e0b;
+    color: #0f172a;
+    border: none;
+    padding: 10px 18px;
+    border-radius: 8px;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition: all 0.2s;
+    box-shadow: 0 4px 6px -1px rgba(245, 158, 11, 0.3);
+  }
+  .btn:hover {
+    background: #fbbf24;
+    transform: translateY(-1px);
+  }
+  .btn-secondary {
+    background: #334155;
+    color: #e2e8f0;
+    box-shadow: none;
+  }
+  .btn-secondary:hover {
+    background: #475569;
+  }
+  .progress-section {
+    background: #0f172a;
+    border-radius: 10px;
+    padding: 16px;
+    border: 1px solid #334155;
+  }
+  .progress-info {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 8px;
+    color: #cbd5e1;
+  }
+  .progress-bar-bg {
+    width: 100%;
+    height: 10px;
+    background: #334155;
+    border-radius: 5px;
+    overflow: hidden;
+  }
+  .progress-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #3b82f6, #10b981);
+    width: 0%;
+    transition: width 0.3s ease;
+  }
+  .section-card {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 14px;
+    padding: 24px;
+    margin-bottom: 20px;
+  }
+  .section-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: #38bdf8;
+    margin: 0 0 16px 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid #334155;
+    padding-bottom: 10px;
+  }
+  .checklist-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    transition: background 0.15s;
+    cursor: pointer;
+    margin-bottom: 6px;
+    border: 1px solid transparent;
+  }
+  .checklist-item:hover {
+    background: #273548;
+    border-color: #334155;
+  }
+  .checklist-item input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    accent-color: #10b981;
+    cursor: pointer;
+    margin-top: 2px;
+  }
+  .checklist-item label {
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1.5;
+    color: #cbd5e1;
+    flex: 1;
+  }
+  .checklist-item.checked label {
+    color: #64748b;
+    text-decoration: line-through;
+  }
+  .actions-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 30px;
+    padding-top: 20px;
+    border-top: 1px solid #334155;
+  }
+  @media print {
+    body { background: #fff; color: #000; }
+    .header-card, .section-card { background: #fff; border: 1px solid #cbd5e1; box-shadow: none; color: #000; }
+    .btn, .actions-footer { display: none; }
+    .checklist-item label { color: #000; }
+    .checklist-item.checked label { color: #64748b; }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header-card">
+    <div class="top-bar">
+      <div>
+        <h1>Checklist de Testes E2E & PRD</h1>
+        <p class="subtitle">Oficina Mestre Pro · Validação de Fluxo Operacional & Persistência</p>
+      </div>
+      <div style="display:flex; gap:10px;">
+        <button class="btn btn-secondary" onclick="resetChecklist()">🔄 Limpar Marcações</button>
+        <a class="btn" href="/" onclick="try { if (window.opener) { window.close(); return false; } } catch(e){}">
+          &#8592; Voltar ao App
+        </a>
+      </div>
+    </div>
+    
+    <div class="progress-section">
+      <div class="progress-info">
+        <span id="progressText">Progresso: 0 de 0 itens (0%)</span>
+        <span id="statusBadge" style="color: #38bdf8;">Em andamento</span>
+      </div>
+      <div class="progress-bar-bg">
+        <div id="progressBar" class="progress-bar-fill"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODULO 1 -->
+  <div class="section-card">
+    <div class="section-title">🚗 Módulo 1: Intake & Cadastro de O.S.</div>
+    <div class="checklist-item" onclick="toggleItem(this)">
+      <input type="checkbox" id="m1_1">
+      <label for="m1_1"><strong>Busca e Digitação de Placa:</strong> Testar o campo de placa com suporte automático a padrão Mercosul (ex: TTZ8D77).</label>
+    </div>
+    <div class="checklist-item" onclick="toggleItem(this)">
+      <input type="checkbox" id="m1_2">
+      <label for="m1_2"><strong>Cadastro de Cliente & Veículo:</strong> Inserir dados do proprietário, telefone/WhatsApp e modelo do veículo com persistência imediata.</label>
+    </div>
+    <div class="checklist-item" onclick="toggleItem(this)">
+      <input type="checkbox" id="m1_3">
+      <label for="m1_3"><strong>Salvamento Instantâneo:</strong> Garantir que os dados da O.S. aberta gravam corretamente no banco (Supabase / Storage) sem perda de estado.</label>
+    </div>
+  </div>
+
+  <!-- MODULO 2 -->
+  <div class="section-card">
+    <div class="section-title">🛠️ Módulo 2: Orçamento & Peças/Serviços (Tela Limpa)</div>
+    <div class="checklist-item" onclick="toggleItem(this)">
+      <input type="checkbox" id="m2_1">
+      <label for="m2_1"><strong>Ausência de Combos Poluídos:</strong> Certificar-se de que a tela de serviços e peças está limpa, sem seleções complexas desnecessárias.</label>
+    </div>
+    <div class="checklist-item" onclick="toggleItem(this)">
+      <input type="checkbox" id="m2_2">
+      <label for="m2_2"><strong>Lançamento Individual:</strong> Digitar serviço e valor, adicionar; em seguida digitar peça e valor, adicionar.</label>
+    </div>
+    <div class="checklist-item" onclick="toggleItem(this)">
+      <input type="checkbox" id="m2_3">
+      <label for="m2_3"><strong>Posicionamento do Desconto:</strong> O botão "Aplicar Desconto" está situado no final da tela, logo abaixo da última peça lançada.</label>
+    </div>
+    <div class="checklist-item" onclick="toggleItem(this)">
+      <input type="checkbox" id="m2_4">
+      <label for="m2_4"><strong>Cálculo Correto de Totais:</strong> Validar que <code>Peças + Serviços = Subtotal Bruto</code>, e subtraindo o desconto resulta exatamente no <code>Valor Total do Orçamento</code> (ex: O.S. 7351).</label>
+    </div>
+  </div>
+
+  <!-- MODULO 3 -->
+  <div class="section-card">
+    <div class="section-title">💳 Módulo 3: Pagamento Pix & QR Code EMVCo</div>
+    <div class="checklist-item" onclick="toggleItem(this)">
+      <input type="checkbox" id="m3_1">
+      <label for="m3_1"><strong>Geração do Payload Pix:</strong> Verificar a aba Pix no fechamento, confirmando a geração do QR Code com o valor exato da O.S.</label>
+    </div>
+    <div class="checklist-item" onclick="toggleItem(this)">
+      <input type="checkbox" id="m3_2">
+      <label for="m3_2"><strong>Código Copia-e-Cola:</strong> Copiar o código EMVCo BR Code gerado com CRC16-CCITT válido.</label>
+    </div>
+    <div class="checklist-item" onclick="toggleItem(this)">
+      <input type="checkbox" id="m3_3">
+      <label for="m3_3"><strong>Segurança no Extrato:</strong> Garantir que o sistema exige confirmação manual do extrato bancário antes de marcar como pago (regra de segurança antifraude).</label>
+    </div>
+  </div>
+
+  <!-- MODULO 4 -->
+  <div class="section-card">
+    <div class="section-title">💬 Módulo 4: Integração WhatsApp & Instruções Pix</div>
+    <div class="checklist-item" onclick="toggleItem(this)">
+      <input type="checkbox" id="m4_1">
+      <label for="m4_1"><strong>Orçamento com Dados Pix:</strong> Testar o envio do orçamento via WhatsApp e conferir se inclui o bloco: <em>"Para pagamento via Pix, segue dados para copiar e colar..."</em> com titular, banco, chave CNPJ e valor.</label>
+    </div>
+    <div class="checklist-item" onclick="toggleItem(this)">
+      <input type="checkbox" id="m4_2">
+      <label for="m4_2"><strong>Solicitação de Comprovante:</strong> Confirmar que o texto exige o envio do comprovante ao finalizar o pagamento.</label>
+    </div>
+    <div class="checklist-item" onclick="toggleItem(this)">
+      <input type="checkbox" id="m4_3">
+      <label for="m4_3"><strong>Formatação de Destaque:</strong> Verificar que termos críticos possuem negrito/sublinhado corretos para legibilidade no mobile.</label>
+    </div>
+  </div>
+
+  <!-- MODULO 5 -->
+  <div class="section-card">
+    <div class="section-title">🏁 Módulo 5: Gestão de Pátio, Kanban & Checklist de Saída</div>
+    <div class="checklist-item" onclick="toggleItem(this)">
+      <input type="checkbox" id="m5_1">
+      <label for="m5_1"><strong>Transição de Status:</strong> Acompanhar a O.S. desde Orçamento -> Aprovado -> Em Andamento -> Pronto -> Finalizado.</label>
+    </div>
+    <div class="checklist-item" onclick="toggleItem(this)">
+      <input type="checkbox" id="m5_2">
+      <label for="m5_2"><strong>Checklist de Saída Obrigatório:</strong> Na etapa "Pronto", certificar-se de que os 4 itens de conferência (teste de rodagem, ferramentas, higienização, fluidos) iniciam desmarcados e bloqueiam a liberação se algum faltar.</label>
+    </div>
+    <div class="checklist-item" onclick="toggleItem(this)">
+      <input type="checkbox" id="m5_3">
+      <label for="m5_3"><strong>Comprovante de Liberação & Garantia:</strong> Enviar o comprovante final com os 90 dias de garantia legal (CDC Art. 26).</label>
+    </div>
+  </div>
+
+  <div class="actions-footer">
+    <button class="btn" onclick="window.print()">🖨️ Imprimir / Salvar PDF do Checklist</button>
+    <span style="font-size: 13px; color: #94a3b8;">Oficina Mestre Pro &middot; v2026.1</span>
+  </div>
+</div>
+
+<script>
+  const STORAGE_KEY = 'oficina_checklist_state_v1';
+
+  function loadState() {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const data = JSON.parse(saved);
+        document.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+          if (data[cb.id]) {
+            cb.checked = true;
+            cb.closest('.checklist-item').classList.add('checked');
+          }
+        });
+      }
+    } catch (e) {
+      console.error(e);
+    }
+    updateProgress();
+  }
+
+  function saveState() {
+    const data = {};
+    document.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      data[cb.id] = cb.checked;
+    });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    updateProgress();
+  }
+
+  function toggleItem(el) {
+    const cb = el.querySelector('input[type="checkbox"]');
+    if (event.target !== cb) {
+      cb.checked = !cb.checked;
+    }
+    if (cb.checked) {
+      el.classList.add('checked');
+    } else {
+      el.classList.remove('checked');
+    }
+    saveState();
+  }
+
+  function updateProgress() {
+    const checkboxes = document.querySelectorAll('input[type="checkbox"]');
+    const total = checkboxes.length;
+    let checked = 0;
+    checkboxes.forEach(cb => {
+      if (cb.checked) {
+        checked++;
+        cb.closest('.checklist-item').classList.add('checked');
+      } else {
+        cb.closest('.checklist-item').classList.remove('checked');
+      }
+    });
+
+    const percent = total > 0 ? Math.round((checked / total) * 100) : 0;
+    document.getElementById('progressText').innerText = `Progresso: ${checked} de ${total} itens (${percent}%)`;
+    document.getElementById('progressBar').style.width = percent + '%';
+    
+    const badge = document.getElementById('statusBadge');
+    if (percent === 100) {
+      badge.innerText = 'Concluído com Sucesso! 🎉';
+      badge.style.color = '#10b981';
+    } else if (percent > 0) {
+      badge.innerText = 'Em andamento...';
+      badge.style.color = '#38bdf8';
+    } else {
+      badge.innerText = 'Não iniciado';
+      badge.style.color = '#94a3b8';
+    }
+  }
+
+  function resetChecklist() {
+    if (confirm('Deseja limpar todas as marcações do checklist?')) {
+      localStorage.removeItem(STORAGE_KEY);
+      document.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+        cb.checked = false;
+        cb.closest('.checklist-item').classList.remove('checked');
+      });
+      updateProgress();
+    }
+  }
+
+  // Event listeners for direct checkbox change
+  document.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+    cb.addEventListener('change', (e) => {
+      e.stopPropagation();
+      const item = cb.closest('.checklist-item');
+      if (cb.checked) item.classList.add('checked');
+      else item.classList.remove('checked');
+      saveState();
+    });
+  });
+
+  // Load initial state on DOMContentLoaded
+  document.addEventListener('DOMContentLoaded', loadState);
+  loadState();
+</script>
+
+</body>
+</html>
