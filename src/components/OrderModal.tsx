@@ -1805,8 +1805,9 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                       <input
                         value={quickClientPhone}
                         onChange={(e) => setQuickClientPhone(formatPhone(e.target.value))}
-                        placeholder="WhatsApp (opcional)"
+                        placeholder="WhatsApp / Telefone (obrigatório)"
                         type="tel"
+                        maxLength={15}
                       />
                     </label>
                   </section>
@@ -1845,14 +1846,14 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                   </section>
 
                   <section className="intake-group intake-arrival-group">
-                    <div className="intake-heading"><span>4</span><h3>Chegada do veículo</h3><small>opcional</small></div>
+                    <div className="intake-heading"><span>4</span><h3>Chegada do veículo</h3><span className="text-amber-400 font-bold text-xs">obrigatório</span></div>
                     <label className="intake-field">
-                      <span className="sr-only">Quilometragem no painel (opcional)</span>
+                      <span className="sr-only">Quilometragem no painel</span>
                       <input
                         inputMode="numeric"
                         value={mileage ? String(mileage) : ''}
                         onChange={(e) => setMileage(Number(e.target.value.replace(/\D/g, '')))}
-                        placeholder="KM no painel"
+                        placeholder="KM no painel (obrigatório)"
                       />
                     </label>
                     <div className="fuel-control">
@@ -2626,8 +2627,20 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                     type="button"
                     className="primary-button"
                     onClick={() => {
-                      if (activeTab === 'diagnostico') handleMoveToTab('itens');
-                      else if (activeTab === 'itens') handleMoveToTab('fechamento');
+                      if (activeTab === 'diagnostico') {
+                        const cleanPhone = quickClientPhone.replace(/\D/g, '');
+                        if (!quickClientPhone.trim() || cleanPhone.length < 10) {
+                          alert('Por favor, informe o WhatsApp / Telefone válido do cliente (obrigatório).');
+                          return;
+                        }
+                        if (!mileage || Number(mileage) <= 0) {
+                          alert('Por favor, informe a quilometragem (KM no painel) de chegada do veículo (obrigatório).');
+                          return;
+                        }
+                        handleMoveToTab('itens');
+                      } else if (activeTab === 'itens') {
+                        handleMoveToTab('fechamento');
+                      }
                     }}
                   >
                     {activeTab === 'diagnostico' ? (

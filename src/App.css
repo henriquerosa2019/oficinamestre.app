@@ -161,8 +161,9 @@
   font-weight: 500;
   transition: border-color .16s ease, background .16s ease, color .16s ease;
 }
-.ux-reference .symptom-chip:hover { border-color: #f6a078; }
+.ux-reference .symptom-chip:hover { border-color: #f59e0b; background: #fef3c7; color: #0f172a; }
 .ux-reference .symptom-chip.selected { border-color: var(--ux-accent); background: var(--ux-accent); color: #fff; }
+.ux-reference .symptom-chip.selected:hover { background: var(--ux-accent); border-color: var(--ux-accent); color: #fff; }
 .ux-reference .intake-complaint-group { gap: 13px; }
 .ux-reference .intake-arrival-group { margin-top: 4px; }
 .ux-reference .fuel-control { display: flex; flex-direction: column; gap: 9px; margin-top: 4px; }
@@ -180,6 +181,8 @@
   font-weight: 700;
 }
 .ux-reference .fuel-option.selected { border-color: var(--ux-accent); background: var(--ux-accent); color: #fff; }
+.ux-reference .fuel-option:hover { border-color: #f59e0b; background: #fef3c7; color: #0f172a; }
+.ux-reference .fuel-option.selected:hover { background: var(--ux-accent); border-color: var(--ux-accent); color: #fff; }
 
 .ux-reference .entry-panel > .mt-4 { border-color: var(--ux-border); }
 .ux-reference .entry-panel label { color: var(--ux-muted); }
