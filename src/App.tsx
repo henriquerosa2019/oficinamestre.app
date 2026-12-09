@@ -1058,7 +1058,7 @@ export const App: React.FC = () => {
             clients={clients}
             vehicles={vehicles}
             purchases={purchases}
-            onOpenOrder={handleOpenMechanicOrder}
+            onOpenOrder={handleOpenExistingOrder}
             onNavigateTab={setActiveTab}
             onNewOrder={handleOpenNewOrder}
             onPayPurchaseInstallment={handlePayPurchaseInstallment}
