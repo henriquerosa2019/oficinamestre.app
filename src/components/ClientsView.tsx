@@ -619,10 +619,10 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                           <button
                             type="button"
                             onClick={() => onNewOrderForVehicle && onNewOrderForVehicle(selectedClient, v)}
-                            className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-amber-500/15 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/30 hover:border-amber-500 rounded-lg text-xs font-bold transition-all shadow-sm"
+                            className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-amber-500 text-slate-950 hover:bg-amber-400 border border-amber-600 rounded-lg text-xs font-black transition-all shadow-md"
                             title={`Abrir nova O.S. já vinculada ao ${v.plate}`}
                           >
-                            <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                            <Plus className="w-3.5 h-3.5 stroke-[3]" />
                             <span>+ Nova O.S.</span>
                           </button>
                         </div>

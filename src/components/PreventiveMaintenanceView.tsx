@@ -738,10 +738,10 @@ export const PreventiveMaintenanceView: React.FC<PreventiveMaintenanceViewProps>
                     <button
                       type="button"
                       onClick={() => handleOpenOrder(group)}
-                      className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-black bg-amber-500/15 hover:bg-amber-500 text-amber-400 hover:text-slate-950 border border-amber-500/30 transition-all hover:scale-[1.02]"
+                      className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-black bg-amber-500 text-slate-950 hover:bg-amber-400 border border-amber-600 transition-all shadow-md hover:scale-[1.02]"
                       title="Abre uma nova Ordem de Serviço puxando este cliente, placa e os serviços pendentes"
                     >
-                      <Zap className="w-3.5 h-3.5 stroke-[2.5]" />
+                      <Zap className="w-3.5 h-3.5 stroke-[3]" />
                       <span>⚡ Abrir O.S.</span>
                     </button>
 

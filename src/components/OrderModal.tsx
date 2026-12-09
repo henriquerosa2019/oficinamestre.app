@@ -200,17 +200,18 @@ export const OrderModal: React.FC<OrderModalProps> = ({
 }) => {
   const isEditing = !!order;
 
-  // Modo Somente Leitura: ativo se a OS estiver finalizada
-  const isReadOnly = order?.status === 'finalizado';
+  // Modo Somente Leitura: ativo se a OS estiver aprovada, pronta, finalizada ou cancelada
+  const isClosed = order?.status === 'aprovado' || order?.status === 'pronto' || order?.status === 'finalizado' || order?.status === 'cancelado';
+  const isReadOnly = isClosed;
 
   // ID estável da OS durante toda a abertura (Etapa 1 -> Etapa 2 -> Etapa 3)
   const draftOrderIdRef = useRef<string>(order?.id || 'ord-' + Date.now());
   const lastSyncedVehicleIdRef = useRef<string>(order?.vehicleId || '');
   const lastSyncedClientIdRef = useRef<string>(order?.clientId || '');
 
-  // Controle de Abas
+  // Controle de Abas: Se editando OS existente, abre direto na Proposta & Orçamento (fechamento)
   const [activeTab, setActiveTab] = useState<'diagnostico' | 'itens' | 'fechamento'>(
-    isEditing ? 'itens' : 'diagnostico'
+    isEditing ? 'fechamento' : 'diagnostico'
   );
   const modalBackdropRef = useRef<HTMLDivElement | null>(null);
   const contentAreaRef = useRef<HTMLElement | null>(null);
