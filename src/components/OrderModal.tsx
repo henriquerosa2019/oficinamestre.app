@@ -2572,7 +2572,22 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                   </div>
                   <div>
                     <span>Desconto</span>
-                    <b>− R$ {formatCurrency(discount)}</b>
+                    {!isReadOnly ? (
+                      <div className="flex items-center gap-1.5 bg-[#19263b] border border-[#32415a] rounded px-2 py-0.5">
+                        <span className="text-[10px] text-amber-400">R$</span>
+                        <input
+                          type="number"
+                          step="1"
+                          min="0"
+                          inputMode="decimal"
+                          value={discount}
+                          onChange={(e) => setDiscount(Math.max(0, Number(e.target.value) || 0))}
+                          className="w-16 bg-transparent text-xs font-bold text-white outline-none font-mono text-right"
+                        />
+                      </div>
+                    ) : (
+                      <b>− R$ {formatCurrency(discount)}</b>
+                    )}
                   </div>
                   <div className="grand-total">
                     <span>Total do orçamento</span>
