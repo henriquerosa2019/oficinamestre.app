@@ -351,13 +351,8 @@ export const App: React.FC = () => {
   };
 
   const handleOpenExistingOrder = (order: ServiceOrder) => {
-    if (order.status === 'orcamento' || order.status === 'aguardando_aprovacao') {
-      setMechanicOrder(order);
-      setIsMechanicModalOpen(true);
-    } else {
-      setEditingOrder(order);
-      setIsOrderModalOpen(true);
-    }
+    setEditingOrder(order);
+    setIsOrderModalOpen(true);
   };
 
   const handleOpenMechanicOrder = (order: ServiceOrder) => {
