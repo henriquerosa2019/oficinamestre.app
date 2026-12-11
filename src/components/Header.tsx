@@ -20,12 +20,13 @@ import {
   Phone,
   ShieldCheck,
   CheckSquare,
+  GitBranch,
 } from 'lucide-react';
 import { WorkshopProfile } from '../types';
 
 interface HeaderProps {
-  activeTab: 'dashboard' | 'orders' | 'parts' | 'clients' | 'financial' | 'maintenance' | 'workshop';
-  setActiveTab: (tab: 'dashboard' | 'orders' | 'parts' | 'clients' | 'financial' | 'maintenance' | 'workshop') => void;
+  activeTab: 'dashboard' | 'orders' | 'parts' | 'clients' | 'financial' | 'maintenance' | 'workshop' | 'bpmn';
+  setActiveTab: (tab: 'dashboard' | 'orders' | 'parts' | 'clients' | 'financial' | 'maintenance' | 'workshop' | 'bpmn') => void;
   onNewOrder: () => void;
   carsInShopCount: number;
   totalOrdersCount?: number;
@@ -237,6 +238,20 @@ export const Header: React.FC<HeaderProps> = ({
                 <CheckSquare className="w-3.5 h-3.5 text-emerald-400" />
                 Checklist E2E ✅
               </a>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('bpmn')}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ml-1 border ${
+                  activeTab === 'bpmn'
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 font-bold'
+                    : 'text-sky-300 hover:text-sky-200 hover:bg-sky-500/10 border-sky-500/30'
+                }`}
+                title="Abrir Fluxo BPMN Vertical dentro do app para explicar ao cliente"
+              >
+                <GitBranch className="w-3.5 h-3.5 text-sky-400" />
+                BPMN Vertical
+              </button>
             </nav>
 
             {/* Ações Rápidas */}
@@ -457,6 +472,37 @@ export const Header: React.FC<HeaderProps> = ({
                   Editar
                 </span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileDrawerOpen(false);
+                  setActiveTab('bpmn');
+                }}
+                className="w-full flex items-center justify-between p-3 rounded-xl bg-sky-500/10 border border-sky-500/30 text-sky-300 font-bold text-xs"
+              >
+                <div className="flex items-center gap-2.5">
+                  <GitBranch className="w-4 h-4 text-sky-400" />
+                  <span>Fluxo BPMN Vertical (Explicação ao Cliente)</span>
+                </div>
+                <span className="text-[10px] font-mono font-bold bg-sky-500/20 px-1.5 py-0.5 rounded">
+                  Abrir
+                </span>
+              </button>
+
+              <a
+                href="/checklist.html"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setIsMobileDrawerOpen(false)}
+                className="flex items-center justify-between p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 font-bold text-xs"
+              >
+                <div className="flex items-center gap-2.5">
+                  <CheckSquare className="w-4 h-4 text-emerald-400" />
+                  <span>Checklist E2E do Sistema</span>
+                </div>
+                <ExternalLink className="w-4 h-4 text-emerald-400" />
+              </a>
 
               <a
                 href="/fluxo-operacional.html"

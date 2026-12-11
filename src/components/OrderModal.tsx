@@ -67,6 +67,7 @@ import { getClientLatestVehicle, findClientByPhoneOrDoc } from '../utils/clientV
 import { getOrderStatusVisual } from '../utils/orderStatusBadge';
 import confetti from 'canvas-confetti';
 import { MercosulPlateInput, formatPlate, isValidPlateFormat } from './MercosulPlateInput';
+import { OrderStatusOrdersTab } from './OrderStatusOrdersTab';
 
 interface OrderModalProps {
   order?: ServiceOrder | null;
@@ -80,6 +81,7 @@ interface OrderModalProps {
   availableParts: Part[];
   availableServices: ServiceItem[];
   orders?: ServiceOrder[];
+  onSelectOrder?: (order: ServiceOrder) => void;
   onPrintReceipt: (order: ServiceOrder) => void;
   onQuickCheckout?: (order: ServiceOrder, paymentMethod: PaymentMethod, isPaid: boolean) => void;
   onSaveClient?: (client: Client, newVehicle?: Vehicle) => void;
@@ -193,6 +195,7 @@ export const OrderModal: React.FC<OrderModalProps> = ({
   availableParts,
   availableServices,
   orders,
+  onSelectOrder,
   onPrintReceipt,
   onQuickCheckout,
   onSaveClient,
@@ -210,9 +213,9 @@ export const OrderModal: React.FC<OrderModalProps> = ({
   const lastSyncedClientIdRef = useRef<string>(order?.clientId || '');
 
   // Controle de Abas: Se editando OS existente, abre direto na Proposta & Orçamento (fechamento)
-  const [activeTab, setActiveTab] = useState<'diagnostico' | 'itens' | 'fechamento'>(
-    isEditing ? 'fechamento' : 'diagnostico'
-  );
+  const [activeTab, setActiveTab] = useState<
+    'diagnostico' | 'itens' | 'fechamento' | 'em_execucao' | 'concluidas' | 'garantias'
+  >(isEditing ? 'fechamento' : 'diagnostico');
   const modalBackdropRef = useRef<HTMLDivElement | null>(null);
   const contentAreaRef = useRef<HTMLElement | null>(null);
 
@@ -942,7 +945,9 @@ export const OrderModal: React.FC<OrderModalProps> = ({
   });
 
   // Persiste Cliente, Veículo e rascunho da OS imediatamente ao avançar de etapa
-  const handleMoveToTab = (nextTab: 'diagnostico' | 'itens' | 'fechamento') => {
+  const handleMoveToTab = (
+    nextTab: 'diagnostico' | 'itens' | 'fechamento' | 'em_execucao' | 'concluidas' | 'garantias'
+  ) => {
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
@@ -1713,7 +1718,9 @@ export const OrderModal: React.FC<OrderModalProps> = ({
           <nav className="step-nav" aria-label="Etapas da ordem de serviço">
             <button
               type="button"
-              className={`step-tab ${activeTab === 'diagnostico' ? 'active' : ''} ${activeTab !== 'diagnostico' ? 'done' : ''}`}
+              className={`step-tab ${activeTab === 'diagnostico' ? 'active' : ''} ${
+                activeTab === 'itens' || activeTab === 'fechamento' ? 'done' : ''
+              }`}
               onClick={() => handleMoveToTab('diagnostico')}
             >
               <ClipboardList size={16} />
@@ -1721,7 +1728,9 @@ export const OrderModal: React.FC<OrderModalProps> = ({
             </button>
             <button
               type="button"
-              className={`step-tab ${activeTab === 'itens' ? 'active' : ''} ${activeTab === 'fechamento' ? 'done' : ''}`}
+              className={`step-tab ${activeTab === 'itens' ? 'active' : ''} ${
+                activeTab === 'fechamento' ? 'done' : ''
+              }`}
               onClick={() => handleMoveToTab('itens')}
             >
               <Wrench size={16} />
@@ -1736,6 +1745,45 @@ export const OrderModal: React.FC<OrderModalProps> = ({
               <FileText size={16} />
               <span>3. Proposta & Orçamento</span>
               <b>R$ {formatCurrency(netTotal)}</b>
+            </button>
+
+            <span className="w-px bg-[#30343a] my-2.5 mx-1 shrink-0" aria-hidden="true" />
+
+            <button
+              type="button"
+              className={`step-tab ${activeTab === 'em_execucao' ? 'active' : ''}`}
+              onClick={() => handleMoveToTab('em_execucao')}
+            >
+              <Clock size={15} />
+              <span>Em Execução</span>
+              <b>{allOrders.filter((o) => o.status === 'em_andamento').length}</b>
+            </button>
+            <button
+              type="button"
+              className={`step-tab ${activeTab === 'concluidas' ? 'active' : ''}`}
+              onClick={() => handleMoveToTab('concluidas')}
+            >
+              <CheckCircle2 size={15} />
+              <span>Concluídas</span>
+              <b>{allOrders.filter((o) => o.status === 'finalizado').length}</b>
+            </button>
+            <button
+              type="button"
+              className={`step-tab ${activeTab === 'garantias' ? 'active' : ''}`}
+              onClick={() => handleMoveToTab('garantias')}
+            >
+              <ShieldCheck size={15} />
+              <span>Garantias</span>
+              <b>
+                {
+                  allOrders.filter(
+                    (o) =>
+                      o.status !== 'cancelado' &&
+                      (['aprovado', 'em_andamento', 'pronto', 'finalizado'].includes(o.status) ||
+                        Boolean(o.warrantyExpiresAt || o.serviceDate || o.finishedAt))
+                  ).length
+                }
+              </b>
             </button>
           </nav>
 
@@ -2646,96 +2694,137 @@ export const OrderModal: React.FC<OrderModalProps> = ({
                 </div>
               </div>
             )}
+
+            {/* ABAS DE CONSULTA: EM EXECUÇÃO, CONCLUÍDAS E GARANTIAS */}
+            {(activeTab === 'em_execucao' ||
+              activeTab === 'concluidas' ||
+              activeTab === 'garantias') && (
+              <OrderStatusOrdersTab
+                mode={activeTab}
+                orders={allOrders}
+                clients={clients}
+                vehicles={vehicles}
+                mechanics={mechanics}
+                currentOrderId={order?.id}
+                onSelectOrder={(selected) => {
+                  if (onSelectOrder) {
+                    onSelectOrder(selected);
+                  }
+                }}
+                onPrintReceipt={onPrintReceipt}
+              />
+            )}
           </section>
 
           {/* RODAPÉ DE AÇÃO COM BOTÕES CONFORME ETAPA */}
           <footer className={`bottom-bar step-${activeTab} ${activeTab === 'fechamento' ? 'proposal-footer' : ''}`}>
-            <div className="footer-left">
-              <button
-                type="button"
-                className="back-button"
-                onClick={() => {
-                  if (activeTab === 'fechamento') handleMoveToTab('itens');
-                  else if (activeTab === 'itens') handleMoveToTab('diagnostico');
-                }}
-                disabled={activeTab === 'diagnostico'}
-              >
-                <ChevronLeft size={17} /> Voltar
-              </button>
-
-              {(activeTab === 'itens' || activeTab === 'fechamento') && !isReadOnly && (
-                <button
-                  type="button"
-                  className="save-os-button"
-                  onClick={handleSave}
-                >
-                  <Check size={16} /> <span className="desktop-save-label">Salvar Ordem de Serviço</span><span className="mobile-save-label">Salvar OS</span>
-                </button>
-              )}
-            </div>
-
-            <div className="footer-actions">
-              {activeTab !== 'fechamento' ? (
-                <>
+            {activeTab === 'em_execucao' || activeTab === 'concluidas' || activeTab === 'garantias' ? (
+              <>
+                <div className="footer-left">
                   <button
                     type="button"
-                    className="cancel-button"
-                    onClick={onClose}
+                    className="back-button"
+                    onClick={() => handleMoveToTab(isEditing ? 'fechamento' : 'diagnostico')}
                   >
-                    Cancelar
+                    <ChevronLeft size={17} /> Voltar para {isEditing ? orderNumber : 'Nova O.S.'}
                   </button>
+                </div>
+                <div className="footer-actions">
+                  <button type="button" className="cancel-button" onClick={onClose}>
+                    Fechar
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="footer-left">
                   <button
                     type="button"
-                    className="primary-button"
+                    className="back-button"
                     onClick={() => {
-                      if (activeTab === 'diagnostico') {
-                        const cleanPhone = quickClientPhone.replace(/\D/g, '');
-                        if (!quickClientPhone.trim() || cleanPhone.length < 10) {
-                          alert('Por favor, informe o WhatsApp / Telefone válido do cliente (obrigatório).');
-                          return;
-                        }
-                        if (!mileage || Number(mileage) <= 0) {
-                          alert('Por favor, informe a quilometragem (KM no painel) de chegada do veículo (obrigatório).');
-                          return;
-                        }
-                        handleMoveToTab('itens');
-                      } else if (activeTab === 'itens') {
-                        handleMoveToTab('fechamento');
-                      }
+                      if (activeTab === 'fechamento') handleMoveToTab('itens');
+                      else if (activeTab === 'itens') handleMoveToTab('diagnostico');
                     }}
+                    disabled={activeTab === 'diagnostico'}
                   >
-                    {activeTab === 'diagnostico' ? (
-                      <>
-                        <span className="desktop-continue-label">Continuar</span>
-                        <span className="mobile-plate-label">
-                          {plateInput.trim() || quickModel.trim() ? 'Continuar' : 'Informe a placa'}
-                        </span>
-                      </>
-                    ) : (
-                      'Continuar'
-                    )}{' '}
-                    <ChevronRight className="arrow-next" size={16} />
+                    <ChevronLeft size={17} /> Voltar
                   </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="print-button"
-                    onClick={() => onPrintReceipt(getOrderDataSnapshot())}
-                  >
-                    <Printer size={16} /> Imprimir Orçamento
-                  </button>
-                  <button
-                    type="button"
-                    className="primary-button budget-send-button"
-                    onClick={handleShareBudget}
-                  >
-                    <Send size={16} /> Enviar Orçamento
-                  </button>
-                </>
-              )}
-            </div>
+
+                  {(activeTab === 'itens' || activeTab === 'fechamento') && !isReadOnly && (
+                    <button
+                      type="button"
+                      className="save-os-button"
+                      onClick={handleSave}
+                    >
+                      <Check size={16} /> <span className="desktop-save-label">Salvar Ordem de Serviço</span><span className="mobile-save-label">Salvar OS</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="footer-actions">
+                  {activeTab !== 'fechamento' ? (
+                    <>
+                      <button
+                        type="button"
+                        className="cancel-button"
+                        onClick={onClose}
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        className="primary-button"
+                        onClick={() => {
+                          if (activeTab === 'diagnostico') {
+                            const cleanPhone = quickClientPhone.replace(/\D/g, '');
+                            if (!quickClientPhone.trim() || cleanPhone.length < 10) {
+                              alert('Por favor, informe o WhatsApp / Telefone válido do cliente (obrigatório).');
+                              return;
+                            }
+                            if (!mileage || Number(mileage) <= 0) {
+                              alert('Por favor, informe a quilometragem (KM no painel) de chegada do veículo (obrigatório).');
+                              return;
+                            }
+                            handleMoveToTab('itens');
+                          } else if (activeTab === 'itens') {
+                            handleMoveToTab('fechamento');
+                          }
+                        }}
+                      >
+                        {activeTab === 'diagnostico' ? (
+                          <>
+                            <span className="desktop-continue-label">Continuar</span>
+                            <span className="mobile-plate-label">
+                              {plateInput.trim() || quickModel.trim() ? 'Continuar' : 'Informe a placa'}
+                            </span>
+                          </>
+                        ) : (
+                          'Continuar'
+                        )}{' '}
+                        <ChevronRight className="arrow-next" size={16} />
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="print-button"
+                        onClick={() => onPrintReceipt(getOrderDataSnapshot())}
+                      >
+                        <Printer size={16} /> Imprimir Orçamento
+                      </button>
+                      <button
+                        type="button"
+                        className="primary-button budget-send-button"
+                        onClick={handleShareBudget}
+                      >
+                        <Send size={16} /> Enviar Orçamento
+                      </button>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
           </footer>
         </main>
 

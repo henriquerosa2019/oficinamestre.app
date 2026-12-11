@@ -25,6 +25,7 @@ import { ClientsView } from './components/ClientsView';
 import { FinancialView } from './components/FinancialView';
 import { PreventiveMaintenanceView } from './components/PreventiveMaintenanceView';
 import { WorkshopProfileView } from './components/WorkshopProfileView';
+import { BpmnFlowView } from './components/BpmnFlowView';
 import { OrderModal } from './components/OrderModal';
 import { ReceiptPrintModal } from './components/ReceiptPrintModal';
 import { MechanicWorksheetModal } from './components/MechanicWorksheetModal';
@@ -32,7 +33,7 @@ import { CloudAuthGate } from './components/CloudAuthGate';
 
 export const App: React.FC = () => {
   // Estado de Navegação
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'orders' | 'parts' | 'clients' | 'financial' | 'maintenance' | 'workshop'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'orders' | 'parts' | 'clients' | 'financial' | 'maintenance' | 'workshop' | 'bpmn'>('dashboard');
 
   // Estados Globais de Dados
   const [clients, setClients] = useState<Client[]>([]);
@@ -1136,6 +1137,13 @@ export const App: React.FC = () => {
             onReset={handleResetWorkshopProfile}
           />
         )}
+
+        {activeTab === 'bpmn' && (
+          <BpmnFlowView
+            onBack={() => setActiveTab('dashboard')}
+            onOpenNewOrder={handleOpenNewOrder}
+          />
+        )}
       </main>
 
       {/* Modal de Nova/Editar Ordem de Serviço */}
@@ -1149,6 +1157,7 @@ export const App: React.FC = () => {
           }}
           order={editingOrder}
           orders={orders}
+          onSelectOrder={(selected) => setEditingOrder(selected)}
           onSave={handleSaveOrder}
           onSaveDraftOrder={handleSaveDraftOrder}
           clients={clients}
